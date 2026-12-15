@@ -106,6 +106,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `tagStatus` | Commits ahead of matched git tags (default pattern `v*`, customize via `tagPatterns`)⁷ |
 | | `slashCommand` | Active slash command for the current turn (🎯), cleared by next plain-text message |
 | | `agentMode` | Session agent identity: 👤 custom agent (via `/agent <name>`) or 🤖 subagent type |
+| | `account` | Which Claude account renders the status line: 🪪 email local part, or an alias from `accountLabels`. Follows `CLAUDE_CONFIG_DIR`; hidden without an OAuth login |
 | **Info** | `linesChanged` | Uncommitted lines added/removed, including untracked files (+N -N) |
 | | `outputStyle` | Current output style (hidden when "default") |
 | | `version` | Claude Code version display |
@@ -190,6 +191,8 @@ Or use preset shorthand for quick configuration:
 **Budget Tracking:** Set `"dailyBudget": 15` to track daily spending. Shows ⚠️ at 80% and 🚨 at 95%.
 
 **Tag Status:** Customize `tagStatus` patterns via `"tagPatterns": ["v*", "release-*"]`. Default is `["v*"]`. The widget auto-hides when no pattern matches a reachable tag.
+
+**Account Labels:** The `account` widget (`u`) shows the OAuth email's local part; set `"accountLabels": { "you@example.com": "Personal" }` to show an alias instead. Keyed by email because the config is shared across `CLAUDE_CONFIG_DIR` accounts. Not in any preset.
 
 **Widget Toggle:** Add widget IDs to `disabledWidgets` to hide them from any display mode.
 

@@ -72,6 +72,7 @@ claude-dashboard/
 │   │   ├── forecast.ts      # Cost forecast widget
 │   │   ├── budget.ts        # Budget tracking widget
 │   │   ├── token-speed.ts   # Token speed widgets (session + last response)
+│   │   ├── account.ts       # Account widget (OAuth email / accountLabels alias)
 │   │   ├── session-name.ts  # Session name widget
 │   │   ├── today-cost.ts    # Today cost widget
 │   │   ├── last-prompt.ts   # Last prompt widget
@@ -216,6 +217,7 @@ interface Widget<T extends WidgetData> {
 | `tagStatus` | git | Distance (commits ahead) from matched git tags. Supports multiple glob patterns via `tagPatterns` config (default `["v*"]`). Hidden when no pattern matches. |
 | `slashCommand` | transcript | Active slash command for the current turn (e.g. `🎯 /superpowers:brainstorming`). Cleared by next plain-text user message. |
 | `agentMode` | stdin | Session agent identity: `👤` for custom agent (`stdin.agent.name`), `🤖` for subagent type (`stdin.agent_type`). Distinct from `agentStatus` which tracks spawned subagents. |
+| `account` | `.claude.json` | OAuth account name: `accountLabels[email]` alias, else the email's local part (🪪). Reads `oauthAccount.emailAddress` from `getClaudeJsonPath()`, so it follows `CLAUDE_CONFIG_DIR`; cached by path + mtime. Hidden without an OAuth login. Not in any preset (identity on screen) |
 
 ### Display Modes
 
@@ -275,6 +277,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `^` | antigravityUsage | `c` | promptCache |
 | `w` | promptCacheState | `h` | promptCacheHit |
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
+| `u` | account | | |
 
 ### Theme System
 

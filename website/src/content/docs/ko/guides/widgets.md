@@ -100,6 +100,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 태그 상태 | `tagStatus` | 매칭된 git 태그로부터의 커밋 수 (기본 패턴 `v*`, `tagPatterns`로 설정) |
 | 슬래시 명령 | `slashCommand` | 현재 턴을 시작한 slash command 표시 (🎯), 다음 일반 메시지에 자동 해제 |
 | 에이전트 모드 | `agentMode` | 현재 세션의 에이전트 정체성: 👤 커스텀 에이전트(`/agent <name>`) 또는 🤖 서브에이전트 타입 |
+| 계정 | `account` | 상태줄을 그리는 Claude 계정: 🪪 이메일 `@` 앞부분, 또는 `accountLabels`의 별칭. `CLAUDE_CONFIG_DIR`를 따르며 OAuth 로그인이 없으면 숨김 |
 
 ## 참고 사항
 
