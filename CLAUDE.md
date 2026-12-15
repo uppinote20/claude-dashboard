@@ -217,7 +217,7 @@ interface Widget<T extends WidgetData> {
 | `tagStatus` | git | Distance (commits ahead) from matched git tags. Supports multiple glob patterns via `tagPatterns` config (default `["v*"]`). Hidden when no pattern matches. |
 | `slashCommand` | transcript | Active slash command for the current turn (e.g. `🎯 /superpowers:brainstorming`). Cleared by next plain-text user message. |
 | `agentMode` | stdin | Session agent identity: `👤` for custom agent (`stdin.agent.name`), `🤖` for subagent type (`stdin.agent_type`). Distinct from `agentStatus` which tracks spawned subagents. |
-| `account` | `.claude.json` | OAuth account name: `accountLabels[email]` alias, else the email's local part (🪪). Reads `oauthAccount.emailAddress` from `getClaudeJsonPath()`, so it follows `CLAUDE_CONFIG_DIR`; cached by path + mtime. Hidden without an OAuth login. Not in any preset (identity on screen) |
+| `account` | `.claude.json` | OAuth account name: `accountLabels[email]` alias, else the email's local part (🪪). Reads `oauthAccount.emailAddress` from `getClaudeJsonPath()`, so it follows `CLAUDE_CONFIG_DIR`; cached by path + mtime (module slot + `account-*.json` file cache, so a fresh statusline process skips re-parsing). Labels truncate at 20 chars. Hidden without an OAuth login. Not in any preset (identity on screen) |
 
 ### Display Modes
 
@@ -415,7 +415,7 @@ Before committing:
 
 - **Trigger**: Time-based (once per hour maximum)
 - **Target**: Files older than `CACHE_MAX_AGE_SECONDS` (1 hour)
-- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `band-*` (mod band markers) in cache directory
+- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email) in cache directory
 
 ### Request Deduplication
 

@@ -665,7 +665,7 @@ v1.2.3 +5, beta-3 +2
 |----------|-------|
 | **Widget ID** | `account` |
 | **Data Source** | `.claude.json` (`oauthAccount.emailAddress`) + config (`accountLabels`) |
-| **Description** | Names the Claude account rendering the status line. Shows the alias from `accountLabels` for the account's email (case-insensitive), else the email's local part. Reads `$CLAUDE_CONFIG_DIR/.claude.json` when set, otherwise `~/.claude.json`, so each account shows its own name. Re-reads only when the file changes. Hidden without an OAuth login (API key, gateway). Not in any preset. |
+| **Description** | Names the Claude account rendering the status line. Shows the alias from `accountLabels` for the account's email (case-insensitive), else the email's local part. Reads `$CLAUDE_CONFIG_DIR/.claude.json` when set, otherwise `~/.claude.json`, so each account shows its own name. Re-reads only when the file changes. Labels longer than 20 characters are truncated with `…`. Hidden without an OAuth login (API key, gateway). Not in any preset. |
 | **Preset Char** | `u` |
 
 **Example output:**

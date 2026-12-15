@@ -370,6 +370,6 @@ sidebar:
 
 - **ID**: `account`
 - **데이터 소스**: `.claude.json` (`oauthAccount.emailAddress`) + 설정 (`accountLabels`)
-- **표시 내용**: 상태줄을 그리는 Claude 계정을 표시합니다. `accountLabels`에 해당 이메일의 별칭이 있으면 별칭을(대소문자 무시), 없으면 이메일 `@` 앞부분을 보여줍니다. `CLAUDE_CONFIG_DIR`가 설정되어 있으면 `$CLAUDE_CONFIG_DIR/.claude.json`을, 아니면 `~/.claude.json`을 읽으므로 계정마다 자기 이름이 나옵니다. 파일이 바뀔 때만 다시 읽습니다. OAuth 로그인이 없으면(API 키, 게이트웨이) 숨겨집니다. 기본 프리셋에는 포함되지 않습니다.
+- **표시 내용**: 상태줄을 그리는 Claude 계정을 표시합니다. `accountLabels`에 해당 이메일의 별칭이 있으면 별칭을(대소문자 무시), 없으면 이메일 `@` 앞부분을 보여줍니다. `CLAUDE_CONFIG_DIR`가 설정되어 있으면 `$CLAUDE_CONFIG_DIR/.claude.json`을, 아니면 `~/.claude.json`을 읽으므로 계정마다 자기 이름이 나옵니다. 파일이 바뀔 때만 다시 읽습니다. 20자를 넘는 이름은 `…`로 줄입니다. OAuth 로그인이 없으면(API 키, 게이트웨이) 숨겨집니다. 기본 프리셋에는 포함되지 않습니다.
 - **프리셋 문자**: `u`
 - **출력 예시**: `🪪 alice`, `🪪 회사`

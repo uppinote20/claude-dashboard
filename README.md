@@ -314,7 +314,7 @@ Claude Code relocates its whole config directory — credentials, settings, and 
 CLAUDE_CONFIG_DIR=~/.claude-max claude
 ```
 
-The status line follows the same variable, so each session reports the account that is actually rendering it. Leave it unset and the default `~/.claude` is used, as before.
+The status line follows the same variable, so each session reports the account that is actually rendering it. Leave it unset and the default `~/.claude` is used, as before. Add the `account` widget (`u`) to see which account a session is on — see **Account Labels** above for aliases.
 
 Notes:
 
