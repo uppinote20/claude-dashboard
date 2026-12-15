@@ -127,7 +127,8 @@ var CLEANABLE_PREFIXES = [
   "antigravity-token-",
   "zai-usage-",
   "transcript-",
-  "band-"
+  "band-",
+  "account-"
 ];
 var lastCleanupTime = 0;
 function fileCachePath(name) {

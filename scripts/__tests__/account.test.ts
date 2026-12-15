@@ -89,6 +89,19 @@ describe('accountWidget', () => {
     expect(await widget.getData(ctxWith())).toEqual({ label: 'carol' });
   });
 
+  it('serves a fresh process from the file cache while .claude.json is unchanged', async () => {
+    const pinned = new Date('2026-01-01T00:00:00Z');
+    await utimes(DEFAULT_CLAUDE_JSON, pinned, pinned);
+    expect(await (await loadWidget()).getData(ctxWith())).toEqual({ label: 'alice' });
+
+    // New process (fresh module state); rewrite the content but keep the mtime,
+    // so only a cache hit can still answer 'alice'
+    vi.resetModules();
+    await writeFile(DEFAULT_CLAUDE_JSON, claudeJson('carol@example.com'));
+    await utimes(DEFAULT_CLAUDE_JSON, pinned, pinned);
+    expect(await (await loadWidget()).getData(ctxWith())).toEqual({ label: 'alice' });
+  });
+
   it('hides when .claude.json is missing', async () => {
     await rm(DEFAULT_CLAUDE_JSON);
     const widget = await loadWidget();

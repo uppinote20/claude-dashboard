@@ -3,7 +3,7 @@
  * Follows CLAUDE_CONFIG_DIR via getClaudeJsonPath(), so two accounts run
  * side by side show different names.
  * @handbook 3.3-widget-data-sources
- * @handbook 3.7-widget-module-cache
+ * @handbook 4.7-cross-process-file-cache
  * @tested scripts/__tests__/account.test.ts
  */
 
@@ -15,6 +15,8 @@ import { ICON } from '../utils/emoji.js';
 import { getClaudeJsonPath } from '../utils/config-dir.js';
 import { truncate } from '../utils/formatters.js';
 import { debugLog } from '../utils/debug.js';
+import { fileCachePath, loadFileCache, saveFileCache, STALE_CACHE_TTL_SECONDS } from '../utils/file-cache.js';
+import { hashToken } from '../utils/hash.js';
 
 const MAX_LABEL_LENGTH = 20;
 
@@ -22,9 +24,15 @@ const MAX_LABEL_LENGTH = 20;
  * .claude.json is hundreds of KB and rewritten by Claude Code itself, so a
  * TTL would either re-parse it needlessly or serve a stale account. Keying on
  * path + mtime costs one stat per render and re-reads only after a write
- * (e.g. /login to another account).
+ * (e.g. /login to another account). The status line runs as a fresh process
+ * per render, so the extracted email is also kept in a small file cache —
+ * the in-memory slot only helps long-lived hosts (the mod pane).
  */
-let emailCache: { path: string; mtimeMs: number; email: string | null } | null = null;
+interface EmailCacheEntry { path: string; mtimeMs: number; email: string | null }
+let emailCache: EmailCacheEntry | null = null;
+
+const isFresh = (entry: EmailCacheEntry | null | undefined, path: string, mtimeMs: number) =>
+  entry?.path === path && entry.mtimeMs === mtimeMs;
 
 async function readAccountEmail(): Promise<string | null> {
   const path = getClaudeJsonPath();
@@ -34,20 +42,25 @@ async function readAccountEmail(): Promise<string | null> {
   } catch {
     return null; // Not logged in through Claude Code (API key, gateway)
   }
-  if (emailCache?.path === path && emailCache.mtimeMs === mtimeMs) {
-    return emailCache.email;
+  if (isFresh(emailCache, path, mtimeMs)) return emailCache!.email;
+
+  const cacheFile = fileCachePath(`account-${hashToken(path)}.json`);
+  const cached = (await loadFileCache<EmailCacheEntry>(cacheFile, STALE_CACHE_TTL_SECONDS))?.data;
+  if (isFresh(cached, path, mtimeMs)) {
+    emailCache = cached!;
+    return cached!.email;
   }
 
   let email: string | null = null;
   try {
-    const parsed = JSON.parse(await readFile(path, 'utf-8'));
-    const value = parsed?.oauthAccount?.emailAddress;
-    email = typeof value === 'string' && value.trim() ? value.trim() : null;
+    const value = JSON.parse(await readFile(path, 'utf-8'))?.oauthAccount?.emailAddress;
+    email = (typeof value === 'string' && value.trim()) || null;
   } catch (error) {
     // Claude Code may be mid-write; the next render retries on the new mtime
     debugLog('account', `failed to read ${path}`, error);
   }
   emailCache = { path, mtimeMs, email };
+  await saveFileCache(cacheFile, emailCache);
   return email;
 }
 
@@ -56,15 +69,15 @@ async function readAccountEmail(): Promise<string | null> {
  * Alias keys match case-insensitively — emails are case-insensitive in practice
  * and users type them by hand.
  */
-export function resolveAccountLabel(
+function resolveAccountLabel(
   email: string,
   labels: Record<string, string> | undefined,
 ): string {
   const wanted = email.toLowerCase();
   for (const [key, label] of Object.entries(labels ?? {})) {
-    if (key.trim().toLowerCase() === wanted && typeof label === 'string' && label.trim()) {
-      return label.trim();
-    }
+    // labels come from hand-edited JSON, so the value type is not guaranteed
+    const alias = typeof label === 'string' ? label.trim() : '';
+    if (alias && key.trim().toLowerCase() === wanted) return alias;
   }
   return email.split('@')[0] || email;
 }

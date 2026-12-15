@@ -927,10 +927,6 @@ export interface LastPromptData {
 }
 
 /**
- * Agent mode - identity of the current session (custom agent and/or subagent type).
- * Distinct from `agentStatus` which tracks subagents spawned BY this session.
- */
-/**
  * Account data - which Claude account renders the status line
  */
 export interface AccountData {
@@ -938,6 +934,10 @@ export interface AccountData {
   label: string;
 }
 
+/**
+ * Agent mode - identity of the current session (custom agent and/or subagent type).
+ * Distinct from `agentStatus` which tracks subagents spawned BY this session.
+ */
 export interface AgentModeData {
   /** Custom agent activated via /agent <name>, from stdin.agent.name */
   agentName?: string;

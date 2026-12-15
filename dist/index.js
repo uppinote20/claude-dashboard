@@ -630,7 +630,8 @@ var CLEANABLE_PREFIXES = [
   "antigravity-token-",
   "zai-usage-",
   "transcript-",
-  "band-"
+  "band-",
+  "account-"
 ];
 var lastCleanupTime = 0;
 function fileCachePath(name) {
@@ -5166,6 +5167,7 @@ var agentModeWidget = {
 import { readFile as readFile11, stat as stat11 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
 var emailCache = null;
+var isFresh = (entry, path6, mtimeMs) => entry?.path === path6 && entry.mtimeMs === mtimeMs;
 async function readAccountEmail() {
   const path6 = getClaudeJsonPath();
   let mtimeMs;
@@ -5174,26 +5176,31 @@ async function readAccountEmail() {
   } catch {
     return null;
   }
-  if (emailCache?.path === path6 && emailCache.mtimeMs === mtimeMs) {
+  if (isFresh(emailCache, path6, mtimeMs))
     return emailCache.email;
+  const cacheFile = fileCachePath(`account-${hashToken(path6)}.json`);
+  const cached = (await loadFileCache(cacheFile, STALE_CACHE_TTL_SECONDS))?.data;
+  if (isFresh(cached, path6, mtimeMs)) {
+    emailCache = cached;
+    return cached.email;
   }
   let email = null;
   try {
-    const parsed = JSON.parse(await readFile11(path6, "utf-8"));
-    const value = parsed?.oauthAccount?.emailAddress;
-    email = typeof value === "string" && value.trim() ? value.trim() : null;
+    const value = JSON.parse(await readFile11(path6, "utf-8"))?.oauthAccount?.emailAddress;
+    email = typeof value === "string" && value.trim() || null;
   } catch (error) {
     debugLog("account", `failed to read ${path6}`, error);
   }
   emailCache = { path: path6, mtimeMs, email };
+  await saveFileCache(cacheFile, emailCache);
   return email;
 }
 function resolveAccountLabel(email, labels) {
   const wanted = email.toLowerCase();
   for (const [key, label] of Object.entries(labels ?? {})) {
-    if (key.trim().toLowerCase() === wanted && typeof label === "string" && label.trim()) {
-      return label.trim();
-    }
+    const alias = typeof label === "string" ? label.trim() : "";
+    if (alias && key.trim().toLowerCase() === wanted)
+      return alias;
   }
   return email.split("@")[0] || email;
 }
