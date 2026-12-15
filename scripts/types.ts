@@ -198,7 +198,8 @@ export type WidgetId =
   | 'peakHours'
   | 'tagStatus'
   | 'slashCommand'
-  | 'agentMode';
+  | 'agentMode'
+  | 'account';
 
 /**
  * Display mode for status line output
@@ -279,6 +280,12 @@ export interface Config {
    * tag (the most recent reachable from HEAD). Defaults to ['v*'].
    */
   tagPatterns?: string[];
+  /**
+   * Display names for the account widget, keyed by OAuth email
+   * (case-insensitive). The config file is shared across CLAUDE_CONFIG_DIR
+   * accounts, so one label per email rather than a single string.
+   */
+  accountLabels?: Record<string, string>;
   cache: {
     ttlSeconds: number;
   };
@@ -335,6 +342,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   t: 'tagStatus',
   '/': 'slashCommand',
   g: 'agentMode',
+  u: 'account',
 };
 
 /**
@@ -922,6 +930,14 @@ export interface LastPromptData {
  * Agent mode - identity of the current session (custom agent and/or subagent type).
  * Distinct from `agentStatus` which tracks subagents spawned BY this session.
  */
+/**
+ * Account data - which Claude account renders the status line
+ */
+export interface AccountData {
+  /** Alias from accountLabels, else the OAuth email's local part */
+  label: string;
+}
+
 export interface AgentModeData {
   /** Custom agent activated via /agent <name>, from stdin.agent.name */
   agentName?: string;
@@ -994,7 +1010,8 @@ export type WidgetData =
   | PeakHoursData
   | TagStatusData
   | SlashCommandData
-  | AgentModeData;
+  | AgentModeData
+  | AccountData;
 
 /**
  * Transcript entry from JSONL file

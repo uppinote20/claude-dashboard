@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // scripts/statusline.ts
-import { readFile as readFile12, stat as stat13 } from "fs/promises";
+import { readFile as readFile13, stat as stat14 } from "fs/promises";
 import { join as join9 } from "path";
 import { homedir as homedir5 } from "os";
 
@@ -69,7 +69,8 @@ var PRESET_CHAR_MAP = {
   p: "peakHours",
   t: "tagStatus",
   "/": "slashCommand",
-  g: "agentMode"
+  g: "agentMode",
+  u: "account"
 };
 function parsePreset(preset) {
   return preset.split("|").map(
@@ -497,7 +498,8 @@ var ICON = {
   wrench: "\u{1F527}\uFE0F",
   pencil: "\u270F\uFE0F",
   clipboard: "\u{1F4CB}\uFE0F",
-  noEntry: "\u{1F6AB}\uFE0F"
+  noEntry: "\u{1F6AB}\uFE0F",
+  idCard: "\u{1FAAA}\uFE0F"
 };
 
 // scripts/utils/api-client.ts
@@ -5160,6 +5162,55 @@ var agentModeWidget = {
   }
 };
 
+// scripts/widgets/account.ts
+import { readFile as readFile11, stat as stat11 } from "fs/promises";
+var MAX_LABEL_LENGTH = 20;
+var emailCache = null;
+async function readAccountEmail() {
+  const path6 = getClaudeJsonPath();
+  let mtimeMs;
+  try {
+    mtimeMs = (await stat11(path6)).mtimeMs;
+  } catch {
+    return null;
+  }
+  if (emailCache?.path === path6 && emailCache.mtimeMs === mtimeMs) {
+    return emailCache.email;
+  }
+  let email = null;
+  try {
+    const parsed = JSON.parse(await readFile11(path6, "utf-8"));
+    const value = parsed?.oauthAccount?.emailAddress;
+    email = typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch (error) {
+    debugLog("account", `failed to read ${path6}`, error);
+  }
+  emailCache = { path: path6, mtimeMs, email };
+  return email;
+}
+function resolveAccountLabel(email, labels) {
+  const wanted = email.toLowerCase();
+  for (const [key, label] of Object.entries(labels ?? {})) {
+    if (key.trim().toLowerCase() === wanted && typeof label === "string" && label.trim()) {
+      return label.trim();
+    }
+  }
+  return email.split("@")[0] || email;
+}
+var accountWidget = {
+  id: "account",
+  name: "Account",
+  async getData(ctx) {
+    const email = await readAccountEmail();
+    if (!email)
+      return null;
+    return { label: resolveAccountLabel(email, ctx.config.accountLabels) };
+  },
+  render(data) {
+    return `${ICON.idCard} ${colorize(truncate(data.label, MAX_LABEL_LENGTH), getTheme().secondary)}`;
+  }
+};
+
 // scripts/widgets/index.ts
 var widgetRegistry = /* @__PURE__ */ new Map([
   ["model", modelWidget],
@@ -5210,7 +5261,8 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["peakHours", peakHoursWidget],
   ["tagStatus", tagStatusWidget],
   ["slashCommand", slashCommandWidget],
-  ["agentMode", agentModeWidget]
+  ["agentMode", agentModeWidget],
+  ["account", accountWidget]
 ]);
 function getWidget(id) {
   return widgetRegistry.get(id);
@@ -5322,7 +5374,7 @@ function customLines(value, isWidget) {
 }
 
 // scripts/utils/subagents.ts
-import { readdir as readdir4, readFile as readFile11, stat as stat11 } from "fs/promises";
+import { readdir as readdir4, readFile as readFile12, stat as stat12 } from "fs/promises";
 import { join as join8 } from "path";
 var STALE_AFTER_MS = 10 * 60 * 1e3;
 var MAX_SUBAGENTS = 20;
@@ -5332,7 +5384,7 @@ function subagentsDir(transcriptPath) {
 }
 async function readMeta(path6) {
   try {
-    const meta = JSON.parse(await readFile11(path6, "utf-8"));
+    const meta = JSON.parse(await readFile12(path6, "utf-8"));
     return meta && typeof meta === "object" ? meta : null;
   } catch {
     return null;
@@ -5378,7 +5430,7 @@ async function listSubagents(transcriptPath, now = Date.now(), limit = MAX_SUBAG
   }
   const bases = files.filter((f) => f.endsWith(META_SUFFIX)).map((f) => f.slice(0, -META_SUFFIX.length));
   const withMtime = await Promise.all(
-    bases.map(async (base) => ({ base, mtime: (await stat11(join8(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
+    bases.map(async (base) => ({ base, mtime: (await stat12(join8(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
   );
   const recent = withMtime.filter((x) => x.mtime !== void 0).sort((a, b) => b.mtime - a.mtime).slice(0, limit);
   const scanned = await Promise.all(recent.map(({ base, mtime }) => scanOne(dir, base, mtime, now)));
@@ -5741,7 +5793,7 @@ function displayWidth(text) {
 }
 
 // scripts/utils/band-marker.ts
-import { mkdir as mkdir5, writeFile as writeFile5, unlink as unlink3, stat as stat12 } from "fs/promises";
+import { mkdir as mkdir5, writeFile as writeFile5, unlink as unlink3, stat as stat13 } from "fs/promises";
 import path5 from "path";
 var BAND_MARKER_TTL_MS = 18e4;
 var SAFE_SESSION_ID = /^[A-Za-z0-9-]{1,128}$/;
@@ -5773,7 +5825,7 @@ async function isBandActive(sessionId, now = Date.now(), dir = FILE_CACHE_DIR) {
   if (!file)
     return false;
   try {
-    const { mtimeMs } = await stat12(file);
+    const { mtimeMs } = await stat13(file);
     return now - mtimeMs < BAND_MARKER_TTL_MS;
   } catch (err) {
     if (!isErrnoException(err, "ENOENT"))
@@ -5799,12 +5851,12 @@ async function readStdin() {
 }
 async function loadConfig() {
   try {
-    const fileStat = await stat13(CONFIG_PATH);
+    const fileStat = await stat14(CONFIG_PATH);
     const mtime = fileStat.mtimeMs;
     if (configCache?.mtime === mtime) {
       return configCache.config;
     }
-    const content = await readFile12(CONFIG_PATH, "utf-8");
+    const content = await readFile13(CONFIG_PATH, "utf-8");
     const userConfig = JSON.parse(content);
     const config = {
       ...DEFAULT_CONFIG,

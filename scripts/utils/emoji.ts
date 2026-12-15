@@ -52,4 +52,5 @@ export const ICON = {
   pencil: '✏️',
   clipboard: '📋️',
   noEntry: '🚫️',
+  idCard: '🪪️',
 } as const;

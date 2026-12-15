@@ -2150,7 +2150,8 @@ var ICON = {
   wrench: "\u{1F527}\uFE0F",
   pencil: "\u270F\uFE0F",
   clipboard: "\u{1F4CB}\uFE0F",
-  noEntry: "\u{1F6AB}\uFE0F"
+  noEntry: "\u{1F6AB}\uFE0F",
+  idCard: "\u{1FAAA}\uFE0F"
 };
 
 // locales/en.json
