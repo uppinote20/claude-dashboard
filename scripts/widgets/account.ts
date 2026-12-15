@@ -75,7 +75,8 @@ async function readAccountEmail(): Promise<string | null> {
 /**
  * Pick the display label: a configured alias wins, else the email's local part.
  * Alias keys match case-insensitively — emails are case-insensitive in practice
- * and users type them by hand.
+ * and users type them by hand. The local-part fallback keeps the case stored
+ * in .claude.json (`Bob@Corp.com` → `Bob`).
  */
 function resolveAccountLabel(
   email: string,
