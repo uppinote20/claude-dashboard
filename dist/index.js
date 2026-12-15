@@ -5166,6 +5166,7 @@ var agentModeWidget = {
 // scripts/widgets/account.ts
 import { readFile as readFile11, stat as stat11 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
+var ACCOUNT_CACHE_TTL_SECONDS = 3600;
 var emailCache = null;
 var isFresh = (entry, path6, mtimeMs) => entry?.path === path6 && entry.mtimeMs === mtimeMs;
 async function readAccountEmail() {
@@ -5179,7 +5180,7 @@ async function readAccountEmail() {
   if (isFresh(emailCache, path6, mtimeMs))
     return emailCache.email;
   const cacheFile = fileCachePath(`account-${hashToken(path6)}.json`);
-  const cached = (await loadFileCache(cacheFile, STALE_CACHE_TTL_SECONDS))?.data;
+  const cached = (await loadFileCache(cacheFile, ACCOUNT_CACHE_TTL_SECONDS))?.data;
   if (isFresh(cached, path6, mtimeMs)) {
     emailCache = cached;
     return cached.email;

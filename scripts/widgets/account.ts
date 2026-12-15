@@ -15,10 +15,18 @@ import { ICON } from '../utils/emoji.js';
 import { getClaudeJsonPath } from '../utils/config-dir.js';
 import { truncate } from '../utils/formatters.js';
 import { debugLog } from '../utils/debug.js';
-import { fileCachePath, loadFileCache, saveFileCache, STALE_CACHE_TTL_SECONDS } from '../utils/file-cache.js';
+import { fileCachePath, loadFileCache, saveFileCache } from '../utils/file-cache.js';
 import { hashToken } from '../utils/hash.js';
 
 const MAX_LABEL_LENGTH = 20;
+
+/**
+ * Age limit for the email file cache. Freshness comes from the mtime check,
+ * not from this TTL; it only has to match the hourly cleanup sweep, which
+ * deletes `account-*` files older than an hour anyway (a longer TTL would be
+ * dead config). Cost: one ~4ms re-parse of .claude.json per hour.
+ */
+const ACCOUNT_CACHE_TTL_SECONDS = 3600;
 
 /**
  * .claude.json is hundreds of KB and rewritten by Claude Code itself, so a
@@ -45,7 +53,7 @@ async function readAccountEmail(): Promise<string | null> {
   if (isFresh(emailCache, path, mtimeMs)) return emailCache!.email;
 
   const cacheFile = fileCachePath(`account-${hashToken(path)}.json`);
-  const cached = (await loadFileCache<EmailCacheEntry>(cacheFile, STALE_CACHE_TTL_SECONDS))?.data;
+  const cached = (await loadFileCache<EmailCacheEntry>(cacheFile, ACCOUNT_CACHE_TTL_SECONDS))?.data;
   if (isFresh(cached, path, mtimeMs)) {
     emailCache = cached!;
     return cached!.email;
