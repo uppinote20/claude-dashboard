@@ -365,3 +365,11 @@ sidebar:
 - **표시 내용**: 이 세션의 에이전트 정체성을 표시합니다 — `/agent <name>`으로 활성화된 커스텀 에이전트 (👤), 그리고/또는 이 세션이 서브에이전트로 디스패치된 경우 그 타입 (🤖). 이 세션이 *spawn한* 서브에이전트를 추적하는 `agentStatus`와 보는 방향이 반대입니다. 두 필드 모두 없으면 위젯이 숨겨집니다.
 - **프리셋 문자**: `g`
 - **출력 예시**: `👤 my-coder`, `🤖 code-explorer`, `👤 my-coder · 🤖 code-explorer`
+
+### account
+
+- **ID**: `account`
+- **데이터 소스**: `.claude.json` (`oauthAccount.emailAddress`) + 설정 (`accountLabels`)
+- **표시 내용**: 상태줄을 그리는 Claude 계정을 표시합니다. `accountLabels`에 해당 이메일의 별칭이 있으면 별칭을(대소문자 무시), 없으면 이메일 `@` 앞부분을 보여줍니다. `CLAUDE_CONFIG_DIR`가 설정되어 있으면 `$CLAUDE_CONFIG_DIR/.claude.json`을, 아니면 `~/.claude.json`을 읽으므로 계정마다 자기 이름이 나옵니다. 파일이 바뀔 때만 다시 읽습니다. 20자를 넘는 이름은 `…`로 줄입니다. OAuth 로그인이 없으면(API 키, 게이트웨이) 숨겨집니다. 기본 프리셋에는 포함되지 않습니다.
+- **프리셋 문자**: `u`
+- **출력 예시**: `🪪 alice`, `🪪 회사`

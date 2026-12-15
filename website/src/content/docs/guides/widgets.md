@@ -100,6 +100,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `tagStatus` | Commits ahead of matched git tags (default pattern `v*`, configure via `tagPatterns`) |
 | `slashCommand` | Active slash command for the current turn (🎯), cleared by next plain-text message |
 | `agentMode` | Session agent identity: 👤 custom agent (via `/agent <name>`) or 🤖 subagent type |
+| `account` | Which Claude account renders the status line: 🪪 email local part, or an alias from `accountLabels`. Follows `CLAUDE_CONFIG_DIR`; hidden without an OAuth login |
 
 ## Notes
 

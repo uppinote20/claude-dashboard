@@ -54,6 +54,7 @@ const CLEANABLE_PREFIXES = [
   'zai-usage-',
   'transcript-',
   'band-',
+  'account-',
 ];
 
 let lastCleanupTime = 0;

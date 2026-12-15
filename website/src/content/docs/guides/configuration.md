@@ -99,6 +99,18 @@ The `tagStatus` widget shows commits ahead of each matched git tag. Configure wh
 
 Each glob pattern resolves to at most one tag — the most recent one reachable from `HEAD`. The default is `["v*"]`. The widget auto-hides when no pattern matches a reachable tag.
 
+## Account Labels
+
+The `account` widget (preset char `u`) names the Claude account rendering the status line — useful when running several accounts side by side with `CLAUDE_CONFIG_DIR`. By default it shows the local part of the OAuth email (`🪪 alice` for `alice@example.com`). Give accounts aliases with `accountLabels`, keyed by email (case-insensitive):
+
+```json
+{
+  "accountLabels": { "alice@example.com": "Personal", "alice@corp.com": "Work" }
+}
+```
+
+The dashboard config is shared across accounts, so one file holds every account's alias. The widget is not part of any preset, since it puts your identity on screen; add it to a custom layout. It hides when there is no OAuth login (API key or gateway).
+
 ## Widget Toggle
 
 Add widget IDs to `disabledWidgets` to hide specific widgets from any display mode (including presets and custom layouts):
