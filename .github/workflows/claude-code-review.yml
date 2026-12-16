@@ -6,6 +6,9 @@ on:
 
 jobs:
   claude-review:
+    # Fork PRs get no secrets on `pull_request`, so they are skipped and reviewed by hand.
+    # (A `pull_request_target` workflow for them was removed: GitHub now blocks that
+    # event on public repositories by default.)
     if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     permissions:
