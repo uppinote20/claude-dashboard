@@ -4,11 +4,6 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
-# A newer push to the same PR cancels the review still running for the older one.
-concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   changes:
     if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft }}
@@ -38,6 +33,11 @@ jobs:
   claude-review:
     needs: changes
     if: needs.changes.outputs.review == 'true'
+    # A newer push to the same PR cancels the review still running for the older one. Job-level, so a
+    # push whose review is skipped (draft, media-only) never cancels a running review.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
