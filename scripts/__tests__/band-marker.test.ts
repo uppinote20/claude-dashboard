@@ -1,4 +1,5 @@
 /**
+ * @handbook 8.4-test-cache-reset
  * @covers scripts/utils/band-marker.ts
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
