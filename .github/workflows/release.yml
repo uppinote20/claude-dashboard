@@ -8,6 +8,7 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
 
@@ -18,15 +19,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          # Find existing draft release created by release-drafter
-          draft_tag=$(gh release list --json tagName,isDraft -q '.[] | select(.isDraft) | .tagName' | head -1)
-
-          if [ -n "$draft_tag" ]; then
-            # Update draft: set correct tag, title, and publish
-            gh release edit "$draft_tag" --tag "$TAG" --title "$TAG" --draft=false
-            echo "Published draft release as $TAG"
-          else
-            # No draft exists — create and publish a minimal release
-            gh release create "$TAG" --title "$TAG" --generate-notes
-            echo "Created new release $TAG (no draft found)"
+          # 1) A draft whose tag matches this tag wins, so the wrong draft is never published when
+          #    several exist. (gh also finds a draft by its planned tag name.)
+          if gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null | grep -q true; then
+            gh release edit "$TAG" --draft=false --title "$TAG"
+            echo "Published existing draft tagged $TAG"
+            exit 0
           fi
+
+          # 2) Otherwise promote the newest draft to this tag.
+          draft_tag=$(gh release list --json tagName,isDraft,createdAt \
+            -q 'sort_by(.createdAt) | reverse | .[] | select(.isDraft) | .tagName' \
+            | head -1)
+          if [ -n "$draft_tag" ]; then
+            gh release edit "$draft_tag" --tag "$TAG" --title "$TAG" --draft=false
+            echo "Promoted draft '$draft_tag' to published $TAG"
+            exit 0
+          fi
+
+          # 3) Last resort: a new release with generated notes.
+          gh release create "$TAG" --title "$TAG" --generate-notes
+          echo "Created new release $TAG (no draft found)"
