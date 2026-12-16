@@ -1,8 +1,9 @@
 /**
+ * @handbook 8.4-test-cache-reset
  * @covers scripts/utils/band-marker.ts
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, existsSync, readdirSync, utimesSync, writeFileSync } from 'fs';
+import { mkdtempSync, mkdirSync, rmSync, readdirSync, utimesSync, writeFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import {
@@ -13,9 +14,16 @@ import {
   isBandActive,
 } from '../utils/band-marker.js';
 
+// The cache dir sits inside a private parent, so an escape like `../x` would land
+// somewhere this test owns. Checking os.tmpdir() itself breaks on any stray file there.
+let parent: string;
 let dir: string;
-beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'band-')); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => {
+  parent = mkdtempSync(path.join(os.tmpdir(), 'band-'));
+  dir = path.join(parent, 'cache');
+  mkdirSync(dir);
+});
+afterEach(() => { rmSync(parent, { recursive: true, force: true }); });
 
 describe('band marker', () => {
   it('marks, reports active, and clears', async () => {
@@ -52,7 +60,7 @@ describe('band marker', () => {
       await clearBand(id, dir);
       expect(await isBandActive(id, Date.now(), dir)).toBe(false);
       expect(readdirSync(dir)).toEqual([]);
-      expect(existsSync(path.join(dir, '..', 'x'))).toBe(false);
+      expect(readdirSync(parent)).toEqual(['cache']);
     },
   );
 });
