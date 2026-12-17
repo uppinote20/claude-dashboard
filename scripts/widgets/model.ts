@@ -16,9 +16,7 @@
  * @tested scripts/__tests__/model-settings.test.ts
  */
 
-import { readFile, stat } from 'fs/promises';
-import { join } from 'path';
-import { getClaudeConfigDir } from '../utils/config-dir.js';
+import { readClaudeSettings, normalizeModelId } from '../utils/claude-settings.js';
 import type { Widget } from './base.js';
 import type { WidgetContext, ModelData, EffortLevel } from '../types.js';
 import { RESET, getTheme } from '../utils/colors.js';
@@ -71,28 +69,6 @@ export function getDefaultEffort(_modelId: string): EffortLevel {
   return 'high';
 }
 
-/**
- * Path is part of the cache key because CLAUDE_CONFIG_DIR can switch
- * mid-process and mtime alone can collide across directories.
- */
-let settingsCache: {
-  rawEffort: unknown;
-  rawModelSettings: unknown;
-  fastMode: boolean;
-  path: string;
-  mtime: number;
-} | null = null;
-
-/**
- * Claude Code keys `modelSettings` by the model id with the `[1m]` context-window
- * suffix stripped (and compares case-insensitively), while the status line's
- * `model.id` keeps that suffix for 1M-context sessions — so both sides are
- * normalized the same way before they're compared.
- */
-function normalizeModelId(modelId: string): string {
-  return modelId.replace(/\[1m\]$/i, '').toLowerCase();
-}
-
 /** The validated `effortLevel` of one `modelSettings` entry, if it has one. */
 function effortOf(perModel: unknown): EffortLevel | undefined {
   if (!perModel || typeof perModel !== 'object') return undefined;
@@ -133,46 +109,14 @@ async function getModelSettings(modelId: string): Promise<ModelSettings> {
   // Same precedence as Claude Code: a valid env override beats settings.json
   const envEffort = process.env.CLAUDE_CODE_EFFORT_LEVEL;
   const envOverride = isEffortLevel(envEffort) ? envEffort : undefined;
-  const settingsPath = join(getClaudeConfigDir(), 'settings.json');
+  const settings = await readClaudeSettings();
 
-  try {
-    const fileStat = await stat(settingsPath);
-    if (
-      settingsCache &&
-      settingsCache.path === settingsPath &&
-      settingsCache.mtime === fileStat.mtimeMs
-    ) {
-      return {
-        effortLevel: envOverride ?? resolveEffort(
-          settingsCache.rawModelSettings,
-          settingsCache.rawEffort,
-          modelId,
-          defaultEffort
-        ),
-        fastMode: settingsCache.fastMode,
-      };
-    }
-    const content = await readFile(settingsPath, 'utf-8');
-    const settings = JSON.parse(content);
-    const rawEffort = settings.effortLevel;
-    const rawModelSettings = settings.modelSettings;
-    const fastMode = settings.fastMode === true;
-    settingsCache = {
-      path: settingsPath,
-      mtime: fileStat.mtimeMs,
-      rawEffort,
-      rawModelSettings,
-      fastMode,
-    };
-    return {
-      effortLevel: envOverride ?? resolveEffort(rawModelSettings, rawEffort, modelId, defaultEffort),
-      fastMode,
-    };
-  } catch {
-    settingsCache = null;
-  }
-
-  return { effortLevel: envOverride ?? defaultEffort, fastMode: false };
+  return {
+    effortLevel: envOverride ?? (settings
+      ? resolveEffort(settings.modelSettings, settings.effortLevel, modelId, defaultEffort)
+      : defaultEffort),
+    fastMode: settings?.fastMode === true,
+  };
 }
 
 export const modelWidget: Widget<ModelData> = {
