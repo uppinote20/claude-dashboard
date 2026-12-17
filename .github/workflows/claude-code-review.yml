@@ -6,7 +6,9 @@ on:
 
 jobs:
   changes:
-    if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft }}
+    # Dependabot PRs are skipped: their runs cannot read Actions secrets (no Claude token) and the action
+    # refuses bot actors, so the review would only fail. Version-bump PRs gain little from a review anyway.
+    if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
