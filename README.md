@@ -66,7 +66,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `context` | Progress bar, percentage, tokens (🟢 0-50% / 🟡 51-80% / 🔴 81-100%) |
 | | `contextBar` | Progress bar only (sub-widget of `context`) |
 | | `contextPercentage` | Percentage only (sub-widget of `context`) |
-| | `contextUsage` | Token count only, e.g. `42K/200K` (sub-widget of `context`) |
+| | `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | | `cost` | Session cost in USD |
 | | `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath from project_dir, worktree indicator (🌳) |
 | **Rate Limits** | `rateLimit5h` | 5-hour rate limit with reset countdown; hidden on verified Ultra accounts, which have no 5h limit |

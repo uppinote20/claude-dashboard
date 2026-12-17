@@ -84,7 +84,9 @@ claude-dashboard/
 │       ├── antigravity-client.ts # Antigravity CLI API client
 │       ├── zai-api-client.ts # z.ai/ZHIPU API client
 │       ├── provider.ts      # Provider detection (anthropic/zai/zhipu)
+│       ├── claude-settings.ts # Shared settings.json reader (mtime cache) + modelSettings id normalization
 │       ├── colors.ts        # ANSI color codes + theme system
+│       ├── compact-window.ts # Configured auto-compact window (env / settings.json) for the context denominator
 │       ├── credentials.ts   # Keychain/credentials extraction (60s backoff on failure)
 │       ├── debug.ts         # Debug utilities
 │       ├── formatters.ts    # Token/cost/time/duration formatting
@@ -174,7 +176,7 @@ interface Widget<T extends WidgetData> {
 | `context` | stdin | Progress bar, %, tokens |
 | `contextBar` | stdin | Progress bar only (sub-widget of `context`) |
 | `contextPercentage` | stdin | Percentage only (sub-widget of `context`) |
-| `contextUsage` | stdin | Token count only, e.g. `42K/200K` (sub-widget of `context`) |
+| `contextUsage` | stdin | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | `cost` | stdin | Session cost |
 | `rateLimit5h` | API | 5-hour rate limit. Hidden when the response has a 7-day window but no 5-hour one (verified Ultra accounts); `⚠️` only when neither exists |
 | `rateLimit7d` | API | 7-day rate limit (Pro/Max/Ultra) |

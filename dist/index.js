@@ -1153,9 +1153,33 @@ function getTranslations(config) {
   return LOCALES[lang] || LOCALES.en;
 }
 
-// scripts/widgets/model.ts
+// scripts/utils/claude-settings.ts
 import { readFile as readFile3, stat as stat3 } from "fs/promises";
 import { join as join3 } from "path";
+var settingsCache = null;
+async function readClaudeSettings() {
+  const settingsPath = join3(getClaudeConfigDir(), "settings.json");
+  try {
+    const { mtimeMs } = await stat3(settingsPath);
+    if (settingsCache?.path !== settingsPath || settingsCache.mtime !== mtimeMs) {
+      let settings = null;
+      try {
+        const parsed = JSON.parse(await readFile3(settingsPath, "utf-8"));
+        if (parsed && typeof parsed === "object")
+          settings = parsed;
+      } catch {
+      }
+      settingsCache = { path: settingsPath, mtime: mtimeMs, settings };
+    }
+    return settingsCache.settings;
+  } catch {
+    settingsCache = null;
+    return null;
+  }
+}
+function normalizeModelId(modelId) {
+  return modelId.replace(/\[1m\]$/i, "").toLowerCase();
+}
 
 // scripts/utils/formatters.ts
 function formatTokens(tokens) {
@@ -1333,10 +1357,6 @@ function isEffortLevel(value) {
 function getDefaultEffort(_modelId) {
   return "high";
 }
-var settingsCache = null;
-function normalizeModelId(modelId) {
-  return modelId.replace(/\[1m\]$/i, "").toLowerCase();
-}
 function effortOf(perModel) {
   if (!perModel || typeof perModel !== "object")
     return void 0;
@@ -1364,40 +1384,11 @@ async function getModelSettings(modelId) {
   const defaultEffort = getDefaultEffort(modelId);
   const envEffort = process.env.CLAUDE_CODE_EFFORT_LEVEL;
   const envOverride = isEffortLevel(envEffort) ? envEffort : void 0;
-  const settingsPath = join3(getClaudeConfigDir(), "settings.json");
-  try {
-    const fileStat = await stat3(settingsPath);
-    if (settingsCache && settingsCache.path === settingsPath && settingsCache.mtime === fileStat.mtimeMs) {
-      return {
-        effortLevel: envOverride ?? resolveEffort(
-          settingsCache.rawModelSettings,
-          settingsCache.rawEffort,
-          modelId,
-          defaultEffort
-        ),
-        fastMode: settingsCache.fastMode
-      };
-    }
-    const content = await readFile3(settingsPath, "utf-8");
-    const settings = JSON.parse(content);
-    const rawEffort = settings.effortLevel;
-    const rawModelSettings = settings.modelSettings;
-    const fastMode = settings.fastMode === true;
-    settingsCache = {
-      path: settingsPath,
-      mtime: fileStat.mtimeMs,
-      rawEffort,
-      rawModelSettings,
-      fastMode
-    };
-    return {
-      effortLevel: envOverride ?? resolveEffort(rawModelSettings, rawEffort, modelId, defaultEffort),
-      fastMode
-    };
-  } catch {
-    settingsCache = null;
-  }
-  return { effortLevel: envOverride ?? defaultEffort, fastMode: false };
+  const settings = await readClaudeSettings();
+  return {
+    effortLevel: envOverride ?? (settings ? resolveEffort(settings.modelSettings, settings.effortLevel, modelId, defaultEffort) : defaultEffort),
+    fastMode: settings?.fastMode === true
+  };
 }
 var modelWidget = {
   id: "model",
@@ -1452,30 +1443,73 @@ function renderProgressBar(percent, config = DEFAULT_PROGRESS_BAR_CONFIG) {
   return `${color}${bar}${RESET}`;
 }
 
-// scripts/widgets/context.ts
-async function getContextData(ctx) {
-  const { context_window } = ctx.stdin;
-  const usage = context_window?.current_usage;
-  const contextSize = context_window?.context_window_size || 2e5;
-  const officialPercent = context_window?.used_percentage;
-  if (!usage) {
-    const inputTokens2 = context_window?.total_input_tokens ?? 0;
-    return {
-      inputTokens: inputTokens2,
-      outputTokens: 0,
-      totalTokens: inputTokens2,
-      contextSize,
-      percentage: typeof officialPercent === "number" ? Math.round(officialPercent) : 0
-    };
+// scripts/utils/compact-window.ts
+function parseWindowSize(value) {
+  let size = typeof value === "number" ? value : Number.NaN;
+  const match = typeof value === "string" ? /^\s*(\d+(?:\.\d+)?)\s*([km]?)\s*$/i.exec(value) : null;
+  if (match)
+    size = Number(match[1]) * ({ k: 1e3, m: 1e6 }[match[2].toLowerCase()] ?? 1);
+  return Number.isFinite(size) && size > 0 ? Math.round(size) : void 0;
+}
+async function getConfiguredCompactWindow(modelId) {
+  const fromEnv = parseWindowSize(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
+  if (fromEnv)
+    return fromEnv;
+  const settings = await readClaudeSettings();
+  if (!settings)
+    return void 0;
+  const { modelSettings } = settings;
+  if (modelSettings && typeof modelSettings === "object" && modelId) {
+    const wanted = normalizeModelId(modelId);
+    for (const [key, perModel] of Object.entries(modelSettings)) {
+      if (normalizeModelId(key) !== wanted || !perModel || typeof perModel !== "object")
+        continue;
+      const size = parseWindowSize(perModel.autoCompactWindow);
+      if (size)
+        return size;
+    }
   }
-  const inputTokens = usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens;
-  const outputTokens = usage.output_tokens;
-  const totalTokens = inputTokens + outputTokens;
-  const percentage = typeof officialPercent === "number" ? Math.round(officialPercent) : calculatePercent(inputTokens, contextSize);
+  return parseWindowSize(settings.autoCompactWindow);
+}
+
+// scripts/widgets/context.ts
+var DEFAULT_COMPACT_WINDOWS = [4e5, 2e5];
+var MIN_COMPACT_WINDOW = 1e5;
+function resolveContextBasis(tokens, percent, windowSize, configuredWindow) {
+  if (typeof percent !== "number" || percent <= 0 || tokens <= 0)
+    return windowSize;
+  const distance = (size) => Math.abs(tokens * 100 / size - percent);
+  const fits = (size) => {
+    const exact = tokens * 100 / size;
+    return exact >= percent - 0.5 && exact < percent + 1;
+  };
+  if (configuredWindow && configuredWindow <= windowSize && fits(configuredWindow)) {
+    return configuredWindow;
+  }
+  const matched = [windowSize, ...DEFAULT_COMPACT_WINDOWS].filter((size) => size <= windowSize && fits(size)).sort((a, b) => distance(a) - distance(b))[0];
+  if (matched)
+    return matched;
+  const derived = Math.round(tokens * 100 / percent / 1e4) * 1e4;
+  return derived < MIN_COMPACT_WINDOW ? windowSize : Math.min(derived, windowSize);
+}
+async function getContextData(ctx) {
+  const { context_window, model } = ctx.stdin;
+  const usage = context_window?.current_usage;
+  const windowSize = context_window?.context_window_size || 2e5;
+  const officialPercent = context_window?.used_percentage;
+  const inputTokens = usage ? usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens : context_window?.total_input_tokens ?? 0;
+  const outputTokens = usage?.output_tokens ?? 0;
+  const contextSize = typeof officialPercent === "number" && officialPercent > 0 ? resolveContextBasis(
+    inputTokens,
+    officialPercent,
+    windowSize,
+    await getConfiguredCompactWindow(model?.id ?? "")
+  ) : windowSize;
+  const percentage = typeof officialPercent === "number" ? Math.round(officialPercent) : usage ? calculatePercent(inputTokens, contextSize) : 0;
   return {
     inputTokens,
     outputTokens,
-    totalTokens,
+    totalTokens: inputTokens + outputTokens,
     contextSize,
     percentage
   };

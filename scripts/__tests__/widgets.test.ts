@@ -102,6 +102,7 @@ import * as transcriptParser from '../utils/transcript-parser.js';
 import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config } from '../types.js';
 import { PRESET_CHAR_MAP } from '../types.js';
 import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN } from './fixtures.js';
+import { clearClaudeSettingsCacheForTest } from '../utils/claude-settings.js';
 
 // Mock version module for codex-client
 vi.mock('../version.js', () => ({
@@ -387,6 +388,17 @@ describe('widgets', () => {
   });
 
   describe('contextWidget', () => {
+    // The configured auto-compact window comes from env/settings.json; keep the user's out.
+    beforeEach(() => {
+      vi.stubEnv('CLAUDE_CONFIG_DIR', '/nonexistent-claude-dashboard-test');
+      vi.stubEnv('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '');
+      clearClaudeSettingsCacheForTest();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     it('should have correct id and name', () => {
       expect(contextWidget.id).toBe('context');
       expect(contextWidget.name).toBe('Context');
@@ -504,6 +516,94 @@ describe('widgets', () => {
       expect(data?.inputTokens).toBe(77000);
       expect(data?.totalTokens).toBe(77000);
       expect(data?.percentage).toBe(8);
+    });
+
+    // #120: since 2.1.336 used_percentage is against the auto-compact window, which stdin
+    // does not report, and it arrives as an integer.
+    describe('denominator follows the used_percentage basis', () => {
+      function stdinFor(tokens: number, windowSize: number, percent: number | null) {
+        return createContext({
+          context_window: {
+            total_input_tokens: tokens,
+            total_output_tokens: 0,
+            context_window_size: windowSize,
+            used_percentage: percent,
+            current_usage: null,
+          },
+        });
+      }
+
+      it.each([
+        ['1M model, auto 400K window', 306000, 1000000, 77, 400000],
+        ['early in a 400K window', 20000, 1000000, 5, 400000],
+        ['very early in a 400K window', 3000, 1000000, 1, 400000],
+        ['auto-compact off (full window)', 70342, 1000000, 7, 1000000],
+        ['custom window not in settings', 250000, 1000000, 50, 500000],
+        ['200K model', 150000, 200000, 75, 200000],
+      ])('%s', async (_label, tokens, windowSize, percent, expected) => {
+        const data = await contextWidget.getData(stdinFor(tokens, windowSize, percent));
+        expect(data?.contextSize).toBe(expected);
+        expect(data?.percentage).toBe(percent);
+      });
+
+      it('keeps the full window when used_percentage is missing or zero', async () => {
+        expect((await contextWidget.getData(stdinFor(5000, 1000000, null)))?.contextSize).toBe(1000000);
+        expect((await contextWidget.getData(stdinFor(0, 1000000, 0)))?.contextSize).toBe(1000000);
+      });
+
+      it('never reports a window larger than the model window', async () => {
+        const data = await contextWidget.getData(stdinFor(300000, 1000000, 20));
+        expect(data?.contextSize).toBe(1000000);
+      });
+
+      it('resolves from the shown tokens when current_usage is present', async () => {
+        // total_input_tokens disagreeing with the usage sum (cumulative on older versions)
+        // must not pick the basis: the shown numerator does.
+        const ctx = createContext({
+          context_window: {
+            total_input_tokens: 40000,
+            total_output_tokens: 0,
+            context_window_size: 1000000,
+            used_percentage: 77,
+            current_usage: {
+              input_tokens: 6000,
+              output_tokens: 500,
+              cache_creation_input_tokens: 100000,
+              cache_read_input_tokens: 200000,
+            },
+          },
+        });
+        const data = await contextWidget.getData(ctx);
+        expect(data?.inputTokens).toBe(306000);
+        expect(data?.contextSize).toBe(400000);
+        expect(contextUsageWidget.render(data!, ctx)).toBe('306K/400K');
+      });
+
+      it.each([
+        [18000, 4],
+        [22000, 4],
+        [24000, 5],
+        [250000, 50],
+        [8000, 2],
+        [8000, 1],
+        [9000, 2],
+      ])('prefers a configured 500K window early in the session (%i tokens at %i percent)', async (tokens, percent) => {
+        vi.stubEnv('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '500k');
+        const data = await contextWidget.getData(stdinFor(tokens, 1000000, percent));
+        expect(data?.contextSize).toBe(500000);
+      });
+
+      it('ignores a configured window the percentage contradicts', async () => {
+        vi.stubEnv('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '500000');
+        const data = await contextWidget.getData(stdinFor(306000, 1000000, 77));
+        expect(data?.contextSize).toBe(400000);
+      });
+
+      it('renders a consistent percentage and denominator', async () => {
+        const ctx = stdinFor(306000, 1000000, 77);
+        const data = await contextWidget.getData(ctx);
+        expect(contextUsageWidget.render(data!, ctx)).toBe('306K/400K');
+      });
     });
 
     it('should render progress bar and percentage', () => {

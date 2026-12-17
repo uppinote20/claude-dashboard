@@ -44,7 +44,7 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `context` | Progress bar, percentage, tokens |
 | `contextBar` | Progress bar only (sub-widget of `context`) |
 | `contextPercentage` | Percentage only (sub-widget of `context`) |
-| `contextUsage` | Token count only, e.g. `42K/200K` (sub-widget of `context`) |
+| `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | `cost` | Session cost in USD |
 | `rateLimit5h` | 5-hour rate limit (hidden on verified Ultra accounts) |
 | `rateLimit7d` | 7-day rate limit (Pro/Max/Ultra) |

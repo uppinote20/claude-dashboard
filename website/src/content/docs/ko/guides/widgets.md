@@ -15,7 +15,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 컨텍스트 | `context` | 프로그레스 바, 백분율, 토큰 수 (🟢 0-50% / 🟡 51-80% / 🔴 81-100%) |
 | 컨텍스트 바 | `contextBar` | 프로그레스 바만 (`context`의 서브 위젯) |
 | 컨텍스트 백분율 | `contextPercentage` | 백분율만 (`context`의 서브 위젯) |
-| 컨텍스트 사용량 | `contextUsage` | 토큰 수만 (예: `42K/200K`, `context`의 서브 위젯) |
+| 컨텍스트 사용량 | `contextUsage` | 토큰 수만 (예: `306K/400K`, `context`의 서브 위젯). 분모는 백분율의 기준 창: Claude Code 2.1.336부터 auto-compact 창, auto-compact가 꺼져 있으면 전체 창 |
 | 비용 | `cost` | 세션 비용 (USD) |
 | 프로젝트 정보 | `projectInfo` | 디렉토리 + git 브랜치 (클릭 가능한 OSC8 링크) + ahead/behind (↑↓), CWD가 프로젝트 루트와 다를 때 하위 경로 표시, worktree 표시기 (🌳) |
 

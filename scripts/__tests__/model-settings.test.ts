@@ -1,6 +1,7 @@
 /**
  * @handbook 8.1-test-structure
  * @covers scripts/widgets/model.ts
+ * @covers scripts/utils/claude-settings.ts
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdir, writeFile, rm, utimes } from 'fs/promises';
