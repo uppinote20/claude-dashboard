@@ -93,21 +93,29 @@ jobs:
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           PREFIX: "v"
           START: "v0.1.0"
+          PARTS: "3"
         run: |
           set -euo pipefail
 
           # 1) The version this PR needs: feat → minor, anything else → patch, no tag yet → $START.
           #    Tags may carry build metadata (v1.6.0+14, as Flutter apps use); the draft's version
           #    leaves it off, and the tag pushed for the release adds it back.
+          #    With PARTS=4 (a fork tracking upstream X.Y.Z plus its own build number, v2.11.3.4),
+          #    every PR bumps only the last part.
           latest=$(gh api --paginate "repos/$GH_REPO/tags" -q '.[].name' \
-            | grep -E "^${PREFIX}[0-9]+\.[0-9]+\.[0-9]+(\+[0-9A-Za-z.-]+)?\$" | sort -V | tail -1 || true)
+            | grep -E "^${PREFIX}[0-9]+(\.[0-9]+){$((PARTS - 1))}(\+[0-9A-Za-z.-]+)?\$" | sort -V | tail -1 || true)
           if [ -z "$latest" ]; then
             next=$START
           else
             base="${latest%%+*}"
-            IFS=. read -r major minor patch <<< "${base#"$PREFIX"}"
-            if [[ "$PR_TITLE" =~ ^feat(\(.*\))?!?: ]]; then next="$PREFIX$major.$((minor + 1)).0"
-            else next="$PREFIX$major.$minor.$((patch + 1))"; fi
+            if [ "$PARTS" = 4 ]; then
+              IFS=. read -r major minor patch build <<< "${base#"$PREFIX"}"
+              next="$PREFIX$major.$minor.$patch.$((build + 1))"
+            else
+              IFS=. read -r major minor patch <<< "${base#"$PREFIX"}"
+              if [[ "$PR_TITLE" =~ ^feat(\(.*\))?!?: ]]; then next="$PREFIX$major.$((minor + 1)).0"
+              else next="$PREFIX$major.$minor.$((patch + 1))"; fi
+            fi
             # A tag pushed right after the merge can be released before this job runs. Then the PR is
             # already in $latest: adding it to the next draft would list it twice, so only warn.
             state=$(gh api "repos/$GH_REPO/compare/$latest...$MERGE_SHA" -q .status)
