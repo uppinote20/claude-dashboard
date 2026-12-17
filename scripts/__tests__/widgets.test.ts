@@ -584,7 +584,10 @@ describe('widgets', () => {
         [22000, 4],
         [24000, 5],
         [250000, 50],
-      ])('prefers a configured 500K window early in the session (%i at %i%%)', async (tokens, percent) => {
+        [8000, 2],
+        [8000, 1],
+        [9000, 2],
+      ])('prefers a configured 500K window early in the session (%i tokens at %i percent)', async (tokens, percent) => {
         vi.stubEnv('CLAUDE_CODE_AUTO_COMPACT_WINDOW', '500k');
         const data = await contextWidget.getData(stdinFor(tokens, 1000000, percent));
         expect(data?.contextSize).toBe(500000);

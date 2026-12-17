@@ -39,9 +39,13 @@ export function resolveContextBasis(
     const exact = (tokens * 100) / size;
     return exact >= percent - 0.5 && exact < percent + 1;
   };
-  // Stable sort: on equal distance the earlier (configured) candidate wins.
-  const matched = [configuredWindow, windowSize, ...DEFAULT_COMPACT_WINDOWS]
-    .filter((size): size is number => size !== undefined && size <= windowSize && fits(size))
+  // A configured window the percentage agrees with is the answer; ranking it against the
+  // defaults would let a closer default win at low percentages (8K at 2% vs 500K: 400K).
+  if (configuredWindow && configuredWindow <= windowSize && fits(configuredWindow)) {
+    return configuredWindow;
+  }
+  const matched = [windowSize, ...DEFAULT_COMPACT_WINDOWS]
+    .filter((size) => size <= windowSize && fits(size))
     .sort((a, b) => distance(a) - distance(b))[0];
   if (matched) return matched;
 

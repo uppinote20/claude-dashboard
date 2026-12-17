@@ -1483,7 +1483,10 @@ function resolveContextBasis(tokens, percent, windowSize, configuredWindow) {
     const exact = tokens * 100 / size;
     return exact >= percent - 0.5 && exact < percent + 1;
   };
-  const matched = [configuredWindow, windowSize, ...DEFAULT_COMPACT_WINDOWS].filter((size) => size !== void 0 && size <= windowSize && fits(size)).sort((a, b) => distance(a) - distance(b))[0];
+  if (configuredWindow && configuredWindow <= windowSize && fits(configuredWindow)) {
+    return configuredWindow;
+  }
+  const matched = [windowSize, ...DEFAULT_COMPACT_WINDOWS].filter((size) => size <= windowSize && fits(size)).sort((a, b) => distance(a) - distance(b))[0];
   if (matched)
     return matched;
   const derived = Math.round(tokens * 100 / percent / 1e4) * 1e4;
