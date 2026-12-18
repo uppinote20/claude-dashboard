@@ -434,10 +434,8 @@ var COLORS = {
 };
 function getColorForPercent(percent) {
   const theme = getTheme();
-  if (percent <= 50)
-    return theme.safe;
-  if (percent <= 80)
-    return theme.warning;
+  if (percent <= 50) return theme.safe;
+  if (percent <= 80) return theme.warning;
   return theme.danger;
 }
 function colorize(text, color) {
@@ -456,8 +454,7 @@ function setSeparatorStyle(style) {
   cachedSeparator = null;
 }
 function getSeparator() {
-  if (cachedSeparator !== null)
-    return cachedSeparator;
+  if (cachedSeparator !== null) return cachedSeparator;
   const char = SEPARATOR_CHARS[activeSeparatorStyle];
   cachedSeparator = activeSeparatorStyle === "space" ? "  " : ` ${getTheme().dim}${char}${RESET} `;
   return cachedSeparator;
@@ -545,10 +542,8 @@ function execKeychainAsync() {
       ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
       { encoding: "utf-8", timeout: 3e3 },
       (error, stdout) => {
-        if (error)
-          reject(error);
-        else
-          resolve(stdout.trim());
+        if (error) reject(error);
+        else resolve(stdout.trim());
       }
     );
   });
@@ -598,13 +593,12 @@ function hashToken(token) {
 }
 
 // scripts/version.ts
-var VERSION = "1.37.0";
+var VERSION = "1.37.1";
 
 // scripts/utils/debug.ts
 var DEBUG = process.env.DEBUG === "claude-dashboard" || process.env.DEBUG === "1" || process.env.DEBUG === "true";
 function debugLog(context, message, error) {
-  if (!DEBUG)
-    return;
+  if (!DEBUG) return;
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   const prefix = `[claude-dashboard:${context}]`;
   if (error) {
@@ -641,13 +635,10 @@ async function loadFileCache(cacheFile, ttlSeconds) {
   try {
     const raw = await readFile2(cacheFile, "utf-8");
     const entry = JSON.parse(raw);
-    if (typeof entry.timestamp !== "number")
-      return null;
-    if (!("data" in entry))
-      return null;
+    if (typeof entry.timestamp !== "number") return null;
+    if (!("data" in entry)) return null;
     const ageSeconds = (Date.now() - entry.timestamp) / 1e3;
-    if (ageSeconds < ttlSeconds)
-      return entry;
+    if (ageSeconds < ttlSeconds) return entry;
     return null;
   } catch {
     return null;
@@ -669,16 +660,13 @@ async function saveFileCache(cacheFile, data, mode = 384) {
 }
 async function cleanupExpiredCache(cacheDir = FILE_CACHE_DIR) {
   const now = Date.now();
-  if (now - lastCleanupTime < CLEANUP_INTERVAL_MS)
-    return;
+  if (now - lastCleanupTime < CLEANUP_INTERVAL_MS) return;
   lastCleanupTime = now;
   try {
     const files = await readdir(cacheDir);
     for (const file of files) {
-      if (!file.endsWith(".json"))
-        continue;
-      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p)))
-        continue;
+      if (!file.endsWith(".json")) continue;
+      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p))) continue;
       const filePath = path.join(cacheDir, file);
       try {
         const fileStat = await stat2(filePath);
@@ -706,8 +694,7 @@ function getCacheFilePath(tokenHash) {
 }
 function isCacheValid(tokenHash, ttlSeconds) {
   const cache = usageCacheMap.get(tokenHash);
-  if (!cache)
-    return false;
+  if (!cache) return false;
   const ageSeconds = (Date.now() - cache.timestamp) / 1e3;
   const effectiveTtl = cache.isError ? NEGATIVE_CACHE_SECONDS : ttlSeconds;
   return ageSeconds < effectiveTtl;
@@ -717,11 +704,9 @@ async function fetchUsageLimits(ttlSeconds = 300) {
   if (!token) {
     if (lastTokenHash) {
       const cached = usageCacheMap.get(lastTokenHash);
-      if (cached && !cached.isError)
-        return cached.data;
+      if (cached && !cached.isError) return cached.data;
       const fileCache = await loadFileCache2(lastTokenHash, STALE_FALLBACK_SECONDS);
-      if (fileCache)
-        return fileCache;
+      if (fileCache) return fileCache;
     }
     return null;
   }
@@ -750,8 +735,7 @@ async function fetchUsageLimits(ttlSeconds = 300) {
   pendingRequests.set(tokenHash, requestPromise);
   try {
     const result = await requestPromise;
-    if (result)
-      return result;
+    if (result) return result;
     const staleMemory = usageCacheMap.get(tokenHash);
     debugLog("api", `Setting negative cache for ${NEGATIVE_CACHE_SECONDS}s`);
     usageCacheMap.set(tokenHash, {
@@ -759,11 +743,9 @@ async function fetchUsageLimits(ttlSeconds = 300) {
       timestamp: Date.now(),
       isError: true
     });
-    if (staleMemory && !staleMemory.isError)
-      return staleMemory.data;
+    if (staleMemory && !staleMemory.isError) return staleMemory.data;
     const staleFile = await loadFileCache2(tokenHash, STALE_FALLBACK_SECONDS);
-    if (staleFile)
-      return staleFile;
+    if (staleFile) return staleFile;
     return null;
   } finally {
     pendingRequests.delete(tokenHash);
@@ -866,27 +848,22 @@ async function fetchFromApi(token, tokenHash) {
   }
 }
 function validateLimitWindow(raw) {
-  if (!raw || typeof raw !== "object")
-    return null;
+  if (!raw || typeof raw !== "object") return null;
   const w = raw;
-  if (typeof w.utilization !== "number")
-    return null;
+  if (typeof w.utilization !== "number") return null;
   return {
     utilization: w.utilization,
     resets_at: typeof w.resets_at === "string" ? w.resets_at : null
   };
 }
 function findWeeklyScopedLimit(limits, modelDisplayName) {
-  if (!Array.isArray(limits))
-    return null;
+  if (!Array.isArray(limits)) return null;
   const entry = limits.find((raw) => {
-    if (!raw || typeof raw !== "object")
-      return false;
+    if (!raw || typeof raw !== "object") return false;
     const l = raw;
     return l.kind === "weekly_scoped" && l.scope?.model?.display_name === modelDisplayName;
   });
-  if (!entry)
-    return null;
+  if (!entry) return null;
   return validateLimitWindow({ utilization: entry.percent, resets_at: entry.resets_at });
 }
 async function parseAndCacheLimits(data, tokenHash) {
@@ -1165,8 +1142,7 @@ async function readClaudeSettings() {
       let settings = null;
       try {
         const parsed = JSON.parse(await readFile3(settingsPath, "utf-8"));
-        if (parsed && typeof parsed === "object")
-          settings = parsed;
+        if (parsed && typeof parsed === "object") settings = parsed;
       } catch {
       }
       settingsCache = { path: settingsPath, mtime: mtimeMs, settings };
@@ -1200,8 +1176,7 @@ function formatTimeRemaining(resetAt, t) {
   const reset = typeof resetAt === "string" ? new Date(resetAt) : resetAt;
   const now = /* @__PURE__ */ new Date();
   const diffMs = reset.getTime() - now.getTime();
-  if (diffMs <= 0)
-    return `0${t.time.minutes}`;
+  if (diffMs <= 0) return `0${t.time.minutes}`;
   const totalMinutes = Math.floor(diffMs / (1e3 * 60));
   const totalHours = Math.floor(totalMinutes / 60);
   const days = Math.floor(totalHours / 24);
@@ -1230,20 +1205,17 @@ function parseModelName(displayName) {
   const family = MODEL_FAMILIES.find((f) => lower.includes(f.toLowerCase()));
   if (!family) {
     const parts = displayName.split(/\s+/);
-    if (parts.length > 1 && parts[0].toLowerCase() === "claude")
-      return { family: parts[1] };
+    if (parts.length > 1 && parts[0].toLowerCase() === "claude") return { family: parts[1] };
     return { family: displayName };
   }
   return { family, version: extractVersion(lower, family.toLowerCase()) };
 }
 function extractVersion(lower, family) {
   const word = lower.replace(PARENTHETICAL, " ").split(/\s+/).find((w) => VERSION_WORD.test(w));
-  if (word)
-    return word;
+  if (word) return word;
   for (const pattern of ID_PATTERNS.get(family) ?? []) {
     const match = lower.match(pattern);
-    if (match)
-      return match[2] ? `${match[1]}.${match[2]}` : match[1];
+    if (match) return match[2] ? `${match[1]}.${match[2]}` : match[1];
   }
   return void 0;
 }
@@ -1251,13 +1223,11 @@ function shortenModelName(displayName) {
   return parseModelName(displayName).family;
 }
 function calculatePercent(current, total) {
-  if (total <= 0)
-    return 0;
+  if (total <= 0) return 0;
   return Math.min(100, Math.round(current / total * 100));
 }
 function formatDuration(ms, t) {
-  if (ms <= 0)
-    return `0${t.minutes}`;
+  if (ms <= 0) return `0${t.minutes}`;
   const totalMinutes = Math.floor(ms / (1e3 * 60));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
@@ -1282,14 +1252,10 @@ function formatWindowLabel(windowSeconds, fallback, t) {
   const MINUTE = 60;
   const HOUR = 60 * MINUTE;
   const DAY = 24 * HOUR;
-  if (windowSeconds === 5 * HOUR)
-    return t.labels["5h"];
-  if (windowSeconds === 7 * DAY)
-    return t.labels["7d"];
-  if (windowSeconds >= DAY)
-    return `${Math.round(windowSeconds / DAY)}${t.time.days}`;
-  if (windowSeconds >= HOUR)
-    return `${Math.round(windowSeconds / HOUR)}${t.time.hours}`;
+  if (windowSeconds === 5 * HOUR) return t.labels["5h"];
+  if (windowSeconds === 7 * DAY) return t.labels["7d"];
+  if (windowSeconds >= DAY) return `${Math.round(windowSeconds / DAY)}${t.time.days}`;
+  if (windowSeconds >= HOUR) return `${Math.round(windowSeconds / HOUR)}${t.time.hours}`;
   return `${Math.max(1, Math.round(windowSeconds / MINUTE))}${t.time.minutes}`;
 }
 function osc8Link(url, text) {
@@ -1299,18 +1265,15 @@ var SPARK_BARS = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 function sparkline(values) {
   const max = Math.max(0, ...values);
   return values.map((v) => {
-    if (max === 0 || !(v > 0))
-      return SPARK_BARS[0];
+    if (max === 0 || !(v > 0)) return SPARK_BARS[0];
     return SPARK_BARS[Math.min(SPARK_BARS.length - 1, Math.round(v / max * (SPARK_BARS.length - 1)))];
   }).join("");
 }
 function formatElapsed(ms) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1e3));
-  if (totalSeconds < 60)
-    return `${totalSeconds}s`;
+  if (totalSeconds < 60) return `${totalSeconds}s`;
   const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalMinutes < 60)
-    return `${totalMinutes}m${String(totalSeconds % 60).padStart(2, "0")}s`;
+  if (totalMinutes < 60) return `${totalMinutes}m${String(totalSeconds % 60).padStart(2, "0")}s`;
   return `${Math.floor(totalMinutes / 60)}h${String(totalMinutes % 60).padStart(2, "0")}m`;
 }
 
@@ -1358,8 +1321,7 @@ function getDefaultEffort(_modelId) {
   return "high";
 }
 function effortOf(perModel) {
-  if (!perModel || typeof perModel !== "object")
-    return void 0;
+  if (!perModel || typeof perModel !== "object") return void 0;
   const candidate = perModel.effortLevel;
   return isEffortLevel(candidate) ? candidate : void 0;
 }
@@ -1367,15 +1329,12 @@ function resolveEffort(rawModelSettings, rawEffort, modelId, defaultEffort) {
   if (rawModelSettings && typeof rawModelSettings === "object" && modelId) {
     const entries = rawModelSettings;
     const exact = effortOf(entries[modelId]);
-    if (exact)
-      return exact;
+    if (exact) return exact;
     const wanted = normalizeModelId(modelId);
     for (const [key, perModel] of Object.entries(entries)) {
-      if (normalizeModelId(key) !== wanted)
-        continue;
+      if (normalizeModelId(key) !== wanted) continue;
       const candidate = effortOf(perModel);
-      if (candidate)
-        return candidate;
+      if (candidate) return candidate;
     }
   }
   return isEffortLevel(rawEffort) ? rawEffort : defaultEffort;
@@ -1447,26 +1406,21 @@ function renderProgressBar(percent, config = DEFAULT_PROGRESS_BAR_CONFIG) {
 function parseWindowSize(value) {
   let size = typeof value === "number" ? value : Number.NaN;
   const match = typeof value === "string" ? /^\s*(\d+(?:\.\d+)?)\s*([km]?)\s*$/i.exec(value) : null;
-  if (match)
-    size = Number(match[1]) * ({ k: 1e3, m: 1e6 }[match[2].toLowerCase()] ?? 1);
+  if (match) size = Number(match[1]) * ({ k: 1e3, m: 1e6 }[match[2].toLowerCase()] ?? 1);
   return Number.isFinite(size) && size > 0 ? Math.round(size) : void 0;
 }
 async function getConfiguredCompactWindow(modelId) {
   const fromEnv = parseWindowSize(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
-  if (fromEnv)
-    return fromEnv;
+  if (fromEnv) return fromEnv;
   const settings = await readClaudeSettings();
-  if (!settings)
-    return void 0;
+  if (!settings) return void 0;
   const { modelSettings } = settings;
   if (modelSettings && typeof modelSettings === "object" && modelId) {
     const wanted = normalizeModelId(modelId);
     for (const [key, perModel] of Object.entries(modelSettings)) {
-      if (normalizeModelId(key) !== wanted || !perModel || typeof perModel !== "object")
-        continue;
+      if (normalizeModelId(key) !== wanted || !perModel || typeof perModel !== "object") continue;
       const size = parseWindowSize(perModel.autoCompactWindow);
-      if (size)
-        return size;
+      if (size) return size;
     }
   }
   return parseWindowSize(settings.autoCompactWindow);
@@ -1476,8 +1430,7 @@ async function getConfiguredCompactWindow(modelId) {
 var DEFAULT_COMPACT_WINDOWS = [4e5, 2e5];
 var MIN_COMPACT_WINDOW = 1e5;
 function resolveContextBasis(tokens, percent, windowSize, configuredWindow) {
-  if (typeof percent !== "number" || percent <= 0 || tokens <= 0)
-    return windowSize;
+  if (typeof percent !== "number" || percent <= 0 || tokens <= 0) return windowSize;
   const distance = (size) => Math.abs(tokens * 100 / size - percent);
   const fits = (size) => {
     const exact = tokens * 100 / size;
@@ -1487,8 +1440,7 @@ function resolveContextBasis(tokens, percent, windowSize, configuredWindow) {
     return configuredWindow;
   }
   const matched = [windowSize, ...DEFAULT_COMPACT_WINDOWS].filter((size) => size <= windowSize && fits(size)).sort((a, b) => distance(a) - distance(b))[0];
-  if (matched)
-    return matched;
+  if (matched) return matched;
   const derived = Math.round(tokens * 100 / percent / 1e4) * 1e4;
   return derived < MIN_COMPACT_WINDOW ? windowSize : Math.min(derived, windowSize);
 }
@@ -1573,14 +1525,12 @@ function renderRateLimit(data, ctx, labelKey) {
   const { translations: t } = ctx;
   const color = getColorForPercent(data.utilization);
   const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}`;
-  if (!data.resetsAt)
-    return label;
+  if (!data.resetsAt) return label;
   return `${label} (${formatTimeRemaining(data.resetsAt, t)})`;
 }
 function getLimitData(limits, key) {
   const limit = limits?.[key];
-  if (!limit)
-    return null;
+  if (!limit) return null;
   return {
     utilization: Math.round(limit.utilization),
     resetsAt: limit.resets_at
@@ -1596,8 +1546,7 @@ var rateLimit5hWidget = {
   id: "rateLimit5h",
   name: "5h Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits())
-      return null;
+    if (shouldHideAnthropicLimits()) return null;
     const { rateLimits } = ctx;
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
       return { utilization: 0, resetsAt: null, isError: true };
@@ -1612,8 +1561,7 @@ var rateLimit7dWidget = {
   id: "rateLimit7d",
   name: "7d Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits())
-      return null;
+    if (shouldHideAnthropicLimits()) return null;
     return getLimitData(ctx.rateLimits, "seven_day");
   },
   render(data, ctx) {
@@ -1624,10 +1572,8 @@ var rateLimit7dSonnetWidget = {
   id: "rateLimit7dSonnet",
   name: "7d Sonnet Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits())
-      return null;
-    if (!hasScopedWeeklyLimits(ctx.config.plan))
-      return null;
+    if (shouldHideAnthropicLimits()) return null;
+    if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_sonnet");
   },
   render(data, ctx) {
@@ -1638,10 +1584,8 @@ var rateLimit7dFableWidget = {
   id: "rateLimit7dFable",
   name: "7d Fable Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits())
-      return null;
-    if (!hasScopedWeeklyLimits(ctx.config.plan))
-      return null;
+    if (shouldHideAnthropicLimits()) return null;
+    if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_fable");
   },
   render(data, ctx) {
@@ -1661,10 +1605,8 @@ function execGit(args, cwd, timeout) {
       encoding: "utf-8",
       timeout
     }, (error, stdout) => {
-      if (error)
-        reject(error);
-      else
-        resolve(stdout);
+      if (error) reject(error);
+      else resolve(stdout);
     });
   });
 }
@@ -1726,11 +1668,9 @@ async function getGitRemoteUrl(cwd) {
 }
 function normalizeGitUrl(url) {
   const sshMatch = url.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?$/);
-  if (sshMatch)
-    return `https://${sshMatch[1]}/${sshMatch[2]}`;
+  if (sshMatch) return `https://${sshMatch[1]}/${sshMatch[2]}`;
   const httpsMatch = url.match(/^https?:\/\/(?:[^@/]+@)?(.+?)(?:\.git)?$/);
-  if (httpsMatch)
-    return `https://${httpsMatch[1]}`;
+  if (httpsMatch) return `https://${httpsMatch[1]}`;
   return null;
 }
 async function getGitData(cwd) {
@@ -1873,8 +1813,7 @@ var configCountsWidget = {
     }
     const addedDirs = ctx.stdin.workspace?.added_dirs?.length ?? 0;
     if (configCountsCache?.projectDir === currentDir && configCountsCache.claudeJsonPath === getClaudeJsonPath() && Date.now() - configCountsCache.timestamp < CONFIG_CACHE_TTL_MS) {
-      if (!configCountsCache.data && addedDirs === 0)
-        return null;
+      if (!configCountsCache.data && addedDirs === 0) return null;
       const fsData2 = configCountsCache.data ?? EMPTY_FS_COUNTS;
       return { ...fsData2, addedDirs };
     }
@@ -1893,8 +1832,7 @@ var configCountsWidget = {
       data: fsData,
       timestamp: Date.now()
     };
-    if (!fsData && addedDirs === 0)
-      return null;
+    if (!fsData && addedDirs === 0) return null;
     return { ...fsData ?? EMPTY_FS_COUNTS, addedDirs };
   },
   render(data, ctx) {
@@ -2012,8 +1950,7 @@ async function getSessionElapsedMinutes(ctx, minMinutes = 1) {
   const stdinMs = ctx.stdin.cost?.total_duration_ms;
   const elapsedMs = typeof stdinMs === "number" && stdinMs > 0 ? stdinMs : await getSessionElapsedMs(ctx.stdin.session_id || "default");
   const elapsedMinutes = elapsedMs / (1e3 * 60);
-  if (elapsedMinutes < minMinutes)
-    return null;
+  if (elapsedMinutes < minMinutes) return null;
   return elapsedMinutes;
 }
 async function cleanupExpiredSessions() {
@@ -2026,8 +1963,7 @@ async function cleanupExpiredSessions() {
     const files = await readdir3(SESSION_DIR);
     const cutoffTime = now - SESSION_MAX_AGE_SECONDS * 1e3;
     for (const file of files) {
-      if (!file.endsWith(".json"))
-        continue;
+      if (!file.endsWith(".json")) continue;
       try {
         const filePath = join5(SESSION_DIR, file);
         const fileStat = await stat5(filePath);
@@ -2120,36 +2056,28 @@ function oneLine(text, max) {
   return truncate(text.replace(/\s+/g, " ").trim(), max);
 }
 function promptText(content) {
-  if (typeof content === "string")
-    return content;
-  if (content.some((b) => b.type === "tool_result"))
-    return null;
+  if (typeof content === "string") return content;
+  if (content.some((b) => b.type === "tool_result")) return null;
   return content.filter((b) => b.type === "text" && typeof b.text === "string").map((b) => b.text).join("\n");
 }
 function classifyText(raw) {
   const text = (raw.includes("<system-reminder>") ? raw.replace(SYSTEM_REMINDER_RE, "") : raw).trim();
-  if (!text)
-    return null;
+  if (!text) return null;
   const cmd = text.match(SLASH_COMMAND_TAG_RE);
   if (cmd) {
     const name = cmd[1].trim();
-    if (!name.startsWith("/"))
-      return null;
+    if (!name.startsWith("/")) return null;
     const args = text.match(COMMAND_ARGS_RE)?.[1] ?? "";
     return oneLine(`${name} ${args}`, LINE_MAX_CHARS);
   }
   const bash = text.match(BASH_INPUT_RE);
-  if (bash)
-    return oneLine(`!${bash[1]}`, LINE_MAX_CHARS);
-  if (text.startsWith("<"))
-    return null;
+  if (bash) return oneLine(`!${bash[1]}`, LINE_MAX_CHARS);
+  if (text.startsWith("<")) return null;
   return oneLine(text, LINE_MAX_CHARS);
 }
 function toolResultText(content) {
-  if (typeof content === "string")
-    return content;
-  if (!Array.isArray(content))
-    return "";
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
   return content.map((b) => b && typeof b === "object" && typeof b.text === "string" ? b.text : "").join("\n");
 }
 function errorMessage(text) {
@@ -2158,43 +2086,36 @@ function errorMessage(text) {
 }
 function capMap(map, max) {
   for (const key of map.keys()) {
-    if (map.size <= max)
-      break;
+    if (map.size <= max) break;
     map.delete(key);
   }
 }
 function pushCapped(list, item, max) {
   list.push(item);
-  if (list.length > max)
-    list.splice(0, list.length - max);
+  if (list.length > max) list.splice(0, list.length - max);
 }
 function xmlTag(text, tag) {
   const open4 = `<${tag}>`;
   const start = text.indexOf(open4);
-  if (start < 0)
-    return void 0;
+  if (start < 0) return void 0;
   const end = text.indexOf(`</${tag}>`, start);
   return end < 0 ? void 0 : text.slice(start + open4.length, end).trim();
 }
 function applyTaskNotification(existing, text, at) {
   const id = xmlTag(text, "task-id");
-  if (!id)
-    return;
+  if (!id) return;
   const task = existing.backgroundTasks.get(id);
-  if (!task)
-    return;
+  if (!task) return;
   task.status = xmlTag(text, "status") ?? "completed";
   const summary = xmlTag(text, "summary");
-  if (summary)
-    task.summary = oneLine(summary, LINE_MAX_CHARS);
+  if (summary) task.summary = oneLine(summary, LINE_MAX_CHARS);
   task.endedAt = at;
 }
 var SLASH_COMMAND_TAG_RE = /<command-name>([^<]+)<\/command-name>/;
 function parseJsonlContent(content) {
   const entries = [];
   for (const line of content.split("\n")) {
-    if (!line)
-      continue;
+    if (!line) continue;
     try {
       entries.push(JSON.parse(line));
     } catch {
@@ -2206,8 +2127,7 @@ function processEntries(entries, existing, sidechain = false) {
   for (const entry of entries) {
     const isMain = sidechain || !entry.isSidechain;
     const at = entry.timestamp ? Date.parse(entry.timestamp) : NaN;
-    if (isMain)
-      trackThread(existing, entry, at);
+    if (isMain) trackThread(existing, entry, at);
     if (!existing.sessionStartTime && entry.timestamp) {
       existing.sessionStartTime = new Date(entry.timestamp).getTime();
     }
@@ -2227,8 +2147,7 @@ function processEntries(entries, existing, sidechain = false) {
           const turn = isMain ? existing.turns.at(-1) : void 0;
           if (turn) {
             turn.tools++;
-            if (isAgentTool(block.name))
-              turn.agents++;
+            if (isAgentTool(block.name)) turn.agents++;
           }
           if (isAgentTool(block.name)) {
             existing.activeAgentIds.add(block.id);
@@ -2277,14 +2196,12 @@ function processEntries(entries, existing, sidechain = false) {
         }
       } else if (Array.isArray(content)) {
         for (const block of content) {
-          if (block.type !== "text" || typeof block.text !== "string")
-            continue;
+          if (block.type !== "text" || typeof block.text !== "string") continue;
           hasText = true;
           const m = block.text.match(SLASH_COMMAND_TAG_RE);
           if (m) {
             const name = m[1].trim();
-            if (name.startsWith("/"))
-              matchedName = name;
+            if (name.startsWith("/")) matchedName = name;
             break;
           }
         }
@@ -2308,8 +2225,7 @@ function processEntries(entries, existing, sidechain = false) {
           if (tool?.name === "TodoWrite") {
             existing.lastTodoWriteInput = tool.input;
           }
-          if (isMain)
-            trackToolResult(existing, block, tool, Number.isFinite(at) ? at : Date.now());
+          if (isMain) trackToolResult(existing, block, tool, Number.isFinite(at) ? at : Date.now());
           const pendingCreate = existing.pendingTaskCreates.get(block.tool_use_id);
           if (pendingCreate) {
             existing.tasks.set(pendingCreate.seqId, {
@@ -2322,10 +2238,8 @@ function processEntries(entries, existing, sidechain = false) {
           if (pendingUpdate) {
             const task = existing.tasks.get(pendingUpdate.taskId);
             if (task) {
-              if (pendingUpdate.status)
-                task.status = normalizeTaskStatus(pendingUpdate.status);
-              if (pendingUpdate.subject)
-                task.subject = pendingUpdate.subject;
+              if (pendingUpdate.status) task.status = normalizeTaskStatus(pendingUpdate.status);
+              if (pendingUpdate.subject) task.subject = pendingUpdate.subject;
             }
             existing.pendingTaskUpdates.delete(block.tool_use_id);
           }
@@ -2337,29 +2251,22 @@ function processEntries(entries, existing, sidechain = false) {
   }
 }
 function trackThread(existing, entry, at) {
-  if (Number.isFinite(at))
-    existing.lastEntryAt = at;
+  if (Number.isFinite(at)) existing.lastEntryAt = at;
   if (entry.type === "assistant") {
     const model = entry.message?.model;
-    if (model && !model.startsWith("<"))
-      existing.lastModel = model;
+    if (model && !model.startsWith("<")) existing.lastModel = model;
     existing.lastStopReason = entry.message?.stop_reason ?? void 0;
     const turn2 = existing.turns.at(-1);
-    if (turn2 && Number.isFinite(at))
-      turn2.lastAt = at;
+    if (turn2 && Number.isFinite(at)) turn2.lastAt = at;
     return;
   }
-  if (entry.type !== "user" || entry.message?.content === void 0)
-    return;
+  if (entry.type !== "user" || entry.message?.content === void 0) return;
   const text = promptText(entry.message.content);
   const isNotification = text?.trimStart().startsWith("<task-notification>") ?? false;
-  if (isNotification)
-    applyTaskNotification(existing, text, Number.isFinite(at) ? at : Date.now());
+  if (isNotification) applyTaskNotification(existing, text, Number.isFinite(at) ? at : Date.now());
   const prompt = text === null || isNotification || entry.isMeta ? null : classifyText(text);
-  if (text === null || isNotification || prompt !== null)
-    existing.lastStopReason = void 0;
-  if (prompt === null || !Number.isFinite(at))
-    return;
+  if (text === null || isNotification || prompt !== null) existing.lastStopReason = void 0;
+  if (prompt === null || !Number.isFinite(at)) return;
   const turn = { at, prompt, lastAt: at, tokensIn: 0, tokensOut: 0, tools: 0, agents: 0 };
   pushCapped(existing.turns, turn, MAX_TURNS);
   existing.turnCount++;
@@ -2373,8 +2280,7 @@ function trackToolResult(existing, block, tool, at) {
     );
     return;
   }
-  if (!tool)
-    return;
+  if (!tool) return;
   const pathField = FILE_WRITE_TOOLS[tool.name];
   const filePath = pathField ? tool.input?.[pathField] : void 0;
   if (typeof filePath === "string") {
@@ -2383,8 +2289,7 @@ function trackToolResult(existing, block, tool, at) {
     capMap(existing.touchedFiles, MAX_TOUCHED_FILES);
   }
   const isAgent = isAgentTool(tool.name);
-  if (!isAgent && !BACKGROUND_TOOLS.has(tool.name))
-    return;
+  if (!isAgent && !BACKGROUND_TOOLS.has(tool.name)) return;
   const text = toolResultText(block.content);
   const id = text.match(isAgent ? ASYNC_AGENT_ID_RE : BACKGROUND_ID_RE)?.[1];
   if (id) {
@@ -2405,19 +2310,15 @@ function tokenCount(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 function accountTokens(existing, entry, isMain, t) {
-  if (!isMain)
-    return;
-  if (entry.type !== "user" && entry.type !== "assistant")
-    return;
+  if (!isMain) return;
+  if (entry.type !== "user" && entry.type !== "assistant") return;
   if (entry.type === "user") {
-    if (Number.isFinite(t))
-      existing.lastBoundaryAt = t;
+    if (Number.isFinite(t)) existing.lastBoundaryAt = t;
     return;
   }
   const msg = entry.message;
   const msgId = msg?.id;
-  if (!msgId)
-    return;
+  if (!msgId) return;
   if (msgId !== existing.lastRequestId) {
     existing.lastRequestId = msgId;
     existing.lastRequestOutput = 0;
@@ -2458,19 +2359,15 @@ function stateCachePath(transcriptPath) {
   return fileCachePath(`transcript-${hashToken(transcriptPath)}.json`);
 }
 function stateReplacer(_key, value) {
-  if (value instanceof Map)
-    return { __map: [...value] };
-  if (value instanceof Set)
-    return { __set: [...value] };
+  if (value instanceof Map) return { __map: [...value] };
+  if (value instanceof Set) return { __set: [...value] };
   return value;
 }
 function stateReviver(_key, value) {
   if (value && typeof value === "object") {
     const tagged = value;
-    if (Array.isArray(tagged.__map))
-      return new Map(tagged.__map);
-    if (Array.isArray(tagged.__set))
-      return new Set(tagged.__set);
+    if (Array.isArray(tagged.__map)) return new Map(tagged.__map);
+    if (Array.isArray(tagged.__set)) return new Set(tagged.__set);
   }
   return value;
 }
@@ -2479,10 +2376,8 @@ async function loadPersistedState(transcriptPath) {
     const raw = await readFile6(stateCachePath(transcriptPath), "utf-8");
     const entry = JSON.parse(raw, stateReviver);
     const persisted = entry.data;
-    if (persisted?.signature !== STATE_SIGNATURE || !persisted.state)
-      return null;
-    if (persisted.state.path !== transcriptPath)
-      return null;
+    if (persisted?.signature !== STATE_SIGNATURE || !persisted.state) return null;
+    if (persisted.state.path !== transcriptPath) return null;
     return persisted.state;
   } catch {
     return null;
@@ -2494,8 +2389,7 @@ async function persistState(state) {
 }
 async function readBytes(filePath, offset, end) {
   const length = end - offset;
-  if (length <= 0)
-    return Buffer.alloc(0);
+  if (length <= 0) return Buffer.alloc(0);
   const fd = await open2(filePath, "r");
   try {
     const buffer = Buffer.alloc(length);
@@ -2526,26 +2420,21 @@ async function readHead(filePath, parsedSize) {
   return hashToken((await readBytes(filePath, 0, Math.min(parsedSize, HEAD_BYTES))).toString("utf-8"));
 }
 async function isResumable(state, fileSize) {
-  if (state.size > fileSize)
-    return false;
-  if (state.size === 0 || state.size === fileSize)
-    return true;
+  if (state.size > fileSize) return false;
+  if (state.size === 0 || state.size === fileSize) return true;
   return state.head === await readHead(state.path, state.size);
 }
 async function parseTranscript(transcriptPath) {
   try {
     const fileSize = (await stat6(transcriptPath)).size;
     let state = cachedTranscript?.path === transcriptPath ? cachedTranscript : await loadPersistedState(transcriptPath);
-    if (state && !await isResumable(state, fileSize))
-      state = null;
-    if (!state)
-      state = { path: transcriptPath, size: 0, head: hashToken(""), data: createParsedTranscript() };
+    if (state && !await isResumable(state, fileSize)) state = null;
+    if (!state) state = { path: transcriptPath, size: 0, head: hashToken(""), data: createParsedTranscript() };
     if (state.size < fileSize) {
       const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, fileSize);
       if (nextOffset > state.size) {
         processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
-        if (state.size < HEAD_BYTES)
-          state.head = await readHead(transcriptPath, nextOffset);
+        if (state.size < HEAD_BYTES) state.head = await readHead(transcriptPath, nextOffset);
         state.size = nextOffset;
         await persistState(state);
       }
@@ -2557,8 +2446,7 @@ async function parseTranscript(transcriptPath) {
   }
 }
 function retainToolInput(name, input) {
-  if (!input || typeof input !== "object")
-    return void 0;
+  if (!input || typeof input !== "object") return void 0;
   const inp = input;
   switch (name) {
     case "Agent":
@@ -2580,8 +2468,7 @@ function retainToolInput(name, input) {
   }
 }
 function extractToolTarget(name, input) {
-  if (!input || typeof input !== "object")
-    return void 0;
+  if (!input || typeof input !== "object") return void 0;
   const inp = input;
   switch (name) {
     case "Read":
@@ -2604,8 +2491,7 @@ function getRunningTools(transcript) {
   const running = [];
   for (const id of transcript.runningToolIds) {
     const tool = transcript.toolUses.get(id);
-    if (!tool)
-      continue;
+    if (!tool) continue;
     running.push({
       name: tool.name,
       startTime: tool.timestamp ? new Date(tool.timestamp).getTime() : Date.now(),
@@ -2656,8 +2542,7 @@ function extractTodoProgress(transcript) {
   };
 }
 function extractTaskProgress(transcript) {
-  if (transcript.tasks.size === 0)
-    return null;
+  if (transcript.tasks.size === 0) return null;
   const all = [...transcript.tasks.values()];
   const completed = all.filter((t) => t.status === "completed").length;
   const current = all.find(
@@ -2674,16 +2559,14 @@ function extractTodoOrTaskProgress(transcript) {
 }
 async function getTranscript(ctx) {
   const transcriptPath = ctx.stdin.transcript_path;
-  if (!transcriptPath)
-    return null;
+  if (!transcriptPath) return null;
   return parseTranscript(transcriptPath);
 }
 function extractAgentStatus(transcript) {
   const active = [];
   for (const id of transcript.activeAgentIds) {
     const tool = transcript.toolUses.get(id);
-    if (!tool)
-      continue;
+    if (!tool) continue;
     const input = tool.input;
     const subagentType = input?.subagent_type;
     active.push({
@@ -2696,15 +2579,12 @@ function extractAgentStatus(transcript) {
 }
 var ENV_DEFAULT_SUBAGENT_TYPES = /* @__PURE__ */ new Set(["general-purpose", "claude"]);
 function resolveSubagentModel(subagentType, explicitModel, env = process.env) {
-  if (subagentType === "fork")
-    return void 0;
+  if (subagentType === "fork") return void 0;
   const envModel = env.CLAUDE_CODE_SUBAGENT_MODEL?.trim() || void 0;
   const force = env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE;
   const forced = force === "1" || force === "true";
-  if (forced && envModel && subagentType !== "Explore")
-    return envModel;
-  if (explicitModel?.trim())
-    return explicitModel.trim();
+  if (forced && envModel && subagentType !== "Explore") return envModel;
+  if (explicitModel?.trim()) return explicitModel.trim();
   if (envModel && subagentType && ENV_DEFAULT_SUBAGENT_TYPES.has(subagentType)) {
     return envModel;
   }
@@ -2718,8 +2598,7 @@ function extractTodoList(transcript) {
     return [...transcript.tasks.values()].map((t) => ({ content: t.subject, status: t.status }));
   }
   const input = transcript.lastTodoWriteInput;
-  if (!input || !Array.isArray(input.todos))
-    return [];
+  if (!input || !Array.isArray(input.todos)) return [];
   return input.todos.filter((t) => typeof t.content === "string").map((t) => ({ content: t.content, status: normalizeTaskStatus(String(t.status ?? "pending")) }));
 }
 
@@ -2729,8 +2608,7 @@ var toolActivityWidget = {
   name: "Tool Activity",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     const running = getRunningTools(transcript);
     const completed = getCompletedToolCount(transcript);
     return { running, completed };
@@ -2756,8 +2634,7 @@ var agentStatusWidget = {
   name: "Agent Status",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     const status = extractAgentStatus(transcript);
     if (status.active.length === 0 && status.completed === 0) {
       return null;
@@ -2788,11 +2665,9 @@ var todoProgressWidget = {
   name: "Todo Progress",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     const progress = extractTodoOrTaskProgress(transcript);
-    if (!progress || progress.total === 0)
-      return null;
+    if (!progress || progress.total === 0) return null;
     return progress;
   },
   render(data, ctx) {
@@ -2817,8 +2692,7 @@ var burnRateWidget = {
   name: "Burn Rate",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     const { sessionConsumedTokens, sessionStartTime } = transcript;
     const elapsedMinutes = sessionStartTime ? (Date.now() - sessionStartTime) / 6e4 : 0;
     if (elapsedMinutes <= 0 || sessionConsumedTokens === 0) {
@@ -2840,19 +2714,14 @@ var depletionTimeWidget = {
   name: "Depletion Time",
   async getData(ctx) {
     const utilization = ctx.rateLimits?.five_hour?.utilization;
-    if (!utilization || utilization < 1)
-      return null;
+    if (!utilization || utilization < 1) return null;
     const elapsedMinutes = await getSessionElapsedMinutes(ctx, 0);
-    if (elapsedMinutes === null || elapsedMinutes === 0)
-      return null;
+    if (elapsedMinutes === null || elapsedMinutes === 0) return null;
     const utilizationPerMinute = utilization / elapsedMinutes;
-    if (utilizationPerMinute < MIN_UTILIZATION_RATE)
-      return null;
+    if (utilizationPerMinute < MIN_UTILIZATION_RATE) return null;
     const minutesToLimit = (100 - utilization) / utilizationPerMinute;
-    if (!Number.isFinite(minutesToLimit) || minutesToLimit < 0)
-      return null;
-    if (minutesToLimit > MAX_DISPLAY_MINUTES)
-      return null;
+    if (!Number.isFinite(minutesToLimit) || minutesToLimit < 0) return null;
+    if (minutesToLimit > MAX_DISPLAY_MINUTES) return null;
     return {
       minutesToLimit: Math.round(minutesToLimit),
       limitType: "5h"
@@ -2893,8 +2762,7 @@ var cacheHitWidget = {
 // scripts/widgets/prompt-cache.ts
 async function getPromptCacheData(ctx) {
   const cache = ctx.stdin.prompt_cache;
-  if (!cache || cache.caching_observed === false)
-    return null;
+  if (!cache || cache.caching_observed === false) return null;
   const ratio = cache.hit_ratio;
   const hitPercentage = typeof ratio === "number" && Number.isFinite(ratio) ? clampPercent(ratio * 100) : void 0;
   const misses = typeof cache.misses === "number" && cache.misses > 0 ? cache.misses : 0;
@@ -2902,13 +2770,10 @@ async function getPromptCacheData(ctx) {
   return { warm: cache.warm === true, hitPercentage, misses, expiresAt };
 }
 function formatWarmTimeLeft(data, t) {
-  if (!data.warm || data.expiresAt === void 0)
-    return "";
+  if (!data.warm || data.expiresAt === void 0) return "";
   const leftMs = data.expiresAt - Date.now();
-  if (leftMs <= 0)
-    return "";
-  if (leftMs < 6e4)
-    return `${Math.ceil(leftMs / 1e3)}${t.time.seconds}`;
+  if (leftMs <= 0) return "";
+  if (leftMs < 6e4) return `${Math.ceil(leftMs / 1e3)}${t.time.seconds}`;
   return formatTimeRemaining(new Date(data.expiresAt), t);
 }
 function renderState(data, ctx) {
@@ -2917,13 +2782,11 @@ function renderState(data, ctx) {
   return timeLeft ? `${icon} ${colorize(timeLeft, getTheme().secondary)}` : icon;
 }
 function renderHit(data) {
-  if (data.hitPercentage === void 0)
-    return "";
+  if (data.hitPercentage === void 0) return "";
   return colorize(`${data.hitPercentage}%`, getColorForPercent(100 - data.hitPercentage));
 }
 function renderMisses(data, ctx) {
-  if (data.misses === 0)
-    return "";
+  if (data.misses === 0) return "";
   return colorize(`${ctx.translations.widgets.cacheMiss} ${data.misses}`, getTheme().warning);
 }
 var promptCacheWidget = {
@@ -3051,10 +2914,8 @@ async function detectModelFromCodexExec() {
         encoding: "utf-8",
         timeout: 1e4
       }, (error, stdout) => {
-        if (error)
-          reject(error);
-        else
-          resolve(stdout);
+        if (error) reject(error);
+        else resolve(stdout);
       });
     });
     const match = output.match(/^model:\s*(.+)$/m);
@@ -3324,10 +3185,8 @@ async function getTokenFromKeychain() {
         ["find-generic-password", "-s", KEYCHAIN_SERVICE_NAME, "-a", MAIN_ACCOUNT_KEY, "-w"],
         { encoding: "utf-8", timeout: 3e3 },
         (error, stdout) => {
-          if (error)
-            reject(error);
-          else
-            resolve(stdout.trim());
+          if (error) reject(error);
+          else resolve(stdout.trim());
         }
       );
     });
@@ -3728,8 +3587,7 @@ var geminiUsageWidget = {
     }
     const limits = await fetchGeminiUsage(ctx.config.cache.ttlSeconds);
     debugLog("gemini", "fetchGeminiUsage result:", limits);
-    if (limits === GEMINI_RETIRED)
-      return null;
+    if (limits === GEMINI_RETIRED) return null;
     if (!limits) {
       return {
         model: "gemini",
@@ -3767,8 +3625,7 @@ var geminiUsageAllWidget = {
     }
     const limits = await fetchGeminiUsage(ctx.config.cache.ttlSeconds);
     debugLog("gemini", "geminiUsageAll - fetchGeminiUsage result:", limits);
-    if (limits === GEMINI_RETIRED)
-      return null;
+    if (limits === GEMINI_RETIRED) return null;
     if (!limits) {
       return {
         buckets: [],
@@ -4529,8 +4386,7 @@ var zaiUsageWidget = {
 // scripts/widgets/session-id.ts
 async function getSessionIdData(ctx) {
   const sessionId = ctx.stdin.session_id;
-  if (!sessionId)
-    return null;
+  if (!sessionId) return null;
   return {
     sessionId,
     shortId: sessionId.slice(0, 8)
@@ -4559,12 +4415,10 @@ var tokenBreakdownWidget = {
   name: "Token Breakdown",
   async getData(ctx) {
     const usage = ctx.stdin.context_window?.current_usage;
-    if (!usage)
-      return null;
+    if (!usage) return null;
     const { input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens } = usage;
     const total = input_tokens + output_tokens + cache_creation_input_tokens + cache_read_input_tokens;
-    if (total === 0)
-      return null;
+    if (total === 0) return null;
     return {
       inputTokens: input_tokens,
       outputTokens: output_tokens,
@@ -4575,14 +4429,10 @@ var tokenBreakdownWidget = {
   render(data, _ctx) {
     const theme = getTheme();
     const parts = [];
-    if (data.inputTokens > 0)
-      parts.push(`${colorize("In", theme.info)} ${formatTokens(data.inputTokens)}`);
-    if (data.outputTokens > 0)
-      parts.push(`${colorize("Out", theme.accent)} ${formatTokens(data.outputTokens)}`);
-    if (data.cacheWriteTokens > 0)
-      parts.push(`${colorize("W", theme.warning)} ${formatTokens(data.cacheWriteTokens)}`);
-    if (data.cacheReadTokens > 0)
-      parts.push(`${colorize("R", theme.safe)} ${formatTokens(data.cacheReadTokens)}`);
+    if (data.inputTokens > 0) parts.push(`${colorize("In", theme.info)} ${formatTokens(data.inputTokens)}`);
+    if (data.outputTokens > 0) parts.push(`${colorize("Out", theme.accent)} ${formatTokens(data.outputTokens)}`);
+    if (data.cacheWriteTokens > 0) parts.push(`${colorize("W", theme.warning)} ${formatTokens(data.cacheWriteTokens)}`);
+    if (data.cacheReadTokens > 0) parts.push(`${colorize("R", theme.safe)} ${formatTokens(data.cacheReadTokens)}`);
     return `${ICON.chart} ${parts.join(colorize(" \xB7 ", theme.secondary))}`;
   }
 };
@@ -4595,14 +4445,11 @@ var performanceWidget = {
   name: "Performance",
   async getData(ctx) {
     const usage = ctx.stdin.context_window?.current_usage;
-    if (!usage)
-      return null;
+    if (!usage) return null;
     const totalTokens = usage.input_tokens + usage.output_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens;
-    if (totalTokens === 0)
-      return null;
+    if (totalTokens === 0) return null;
     const elapsedMinutes = await getSessionElapsedMinutes(ctx, 0);
-    if (elapsedMinutes === null || elapsedMinutes === 0)
-      return null;
+    if (elapsedMinutes === null || elapsedMinutes === 0) return null;
     const totalInput = usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens;
     const cacheHitRate = totalInput > 0 ? usage.cache_read_input_tokens / totalInput * 100 : 0;
     const outputRatio = usage.output_tokens / totalTokens * 100;
@@ -4637,15 +4484,12 @@ var forecastWidget = {
   name: "Cost Forecast",
   async getData(ctx) {
     const totalCost = ctx.stdin.cost?.total_cost_usd ?? 0;
-    if (totalCost <= 0)
-      return null;
+    if (totalCost <= 0) return null;
     const elapsedMinutes = await getSessionElapsedMinutes(ctx, 1);
-    if (elapsedMinutes === null || elapsedMinutes === 0)
-      return null;
+    if (elapsedMinutes === null || elapsedMinutes === 0) return null;
     const costPerMinute = totalCost / elapsedMinutes;
     const hourlyCost = costPerMinute * 60;
-    if (!Number.isFinite(hourlyCost) || hourlyCost < 0)
-      return null;
+    if (!Number.isFinite(hourlyCost) || hourlyCost < 0) return null;
     return {
       currentCost: totalCost,
       hourlyCost
@@ -4708,8 +4552,7 @@ async function saveBudgetState(state) {
   }
 }
 async function recordCostAndGetDaily(sessionId, sessionCost) {
-  if (pendingRecordDaily)
-    return pendingRecordDaily;
+  if (pendingRecordDaily) return pendingRecordDaily;
   pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost);
   try {
     return await pendingRecordDaily;
@@ -4724,8 +4567,7 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost) {
   }
   const lastSeen = state.sessions[sessionId] ?? 0;
   const delta = Math.max(0, sessionCost - lastSeen);
-  if (delta === 0)
-    return state.dailyTotal;
+  if (delta === 0) return state.dailyTotal;
   state.dailyTotal += delta;
   state.sessions[sessionId] = sessionCost;
   saveBudgetState(state).catch(() => {
@@ -4741,8 +4583,7 @@ var budgetWidget = {
   name: "Budget",
   async getData(ctx) {
     const { dailyBudget } = ctx.config;
-    if (!dailyBudget || dailyBudget <= 0)
-      return null;
+    if (!dailyBudget || dailyBudget <= 0) return null;
     const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
     const sessionId = ctx.stdin.session_id || "default";
     const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost);
@@ -4777,8 +4618,7 @@ var versionWidget = {
   name: "Version",
   async getData(ctx) {
     const version = ctx.stdin.version;
-    if (!version)
-      return null;
+    if (!version) return null;
     return { version };
   },
   render(data, _ctx) {
@@ -4794,8 +4634,7 @@ var linesChangedWidget = {
   name: "Lines Changed",
   async getData(ctx) {
     const cwd = ctx.stdin.workspace?.current_dir;
-    if (!cwd)
-      return null;
+    if (!cwd) return null;
     if (diffCache?.cwd === cwd && Date.now() - diffCache.timestamp < DIFF_CACHE_TTL_MS) {
       return diffCache.data;
     }
@@ -4820,10 +4659,8 @@ var linesChangedWidget = {
   render(data, _ctx) {
     const theme = getTheme();
     const parts = [];
-    if (data.added > 0)
-      parts.push(colorize(`+${data.added}`, theme.safe));
-    if (data.removed > 0)
-      parts.push(colorize(`-${data.removed}`, theme.danger));
+    if (data.added > 0) parts.push(colorize(`+${data.added}`, theme.safe));
+    if (data.removed > 0) parts.push(colorize(`-${data.removed}`, theme.danger));
     return parts.join(" ");
   }
 };
@@ -4834,8 +4671,7 @@ var outputStyleWidget = {
   name: "Output Style",
   async getData(ctx) {
     const name = ctx.stdin.output_style?.name;
-    if (!name || name === "default")
-      return null;
+    if (!name || name === "default") return null;
     return { styleName: name };
   },
   render(data, _ctx) {
@@ -4845,8 +4681,7 @@ var outputStyleWidget = {
 
 // scripts/widgets/token-speed.ts
 function toRate(outputTokens, durationMs) {
-  if (outputTokens <= 0 || !durationMs || durationMs <= 0)
-    return null;
+  if (outputTokens <= 0 || !durationMs || durationMs <= 0) return null;
   const tokensPerSecond = outputTokens / (durationMs / 1e3);
   return Number.isFinite(tokensPerSecond) && tokensPerSecond > 0 ? { tokensPerSecond } : null;
 }
@@ -4858,8 +4693,7 @@ var tokenSpeedWidget = {
   name: "Token Speed",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     return toRate(transcript.sessionOutputTokens, transcript.sessionRequestMs);
   },
   render(data, _ctx) {
@@ -4871,8 +4705,7 @@ var tokenSpeedLastWidget = {
   name: "Token Speed (Last Response)",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     return toRate(transcript.lastRequestOutput, transcript.lastRequestDurationMs);
   },
   render(data, ctx) {
@@ -4888,11 +4721,9 @@ var sessionNameWidget = {
   id: "sessionName",
   name: "Session Name",
   async getData(ctx) {
-    if (ctx.stdin.session_name)
-      return { name: ctx.stdin.session_name };
+    if (ctx.stdin.session_name) return { name: ctx.stdin.session_name };
     const transcript = await getTranscript(ctx);
-    if (!transcript?.sessionName)
-      return null;
+    if (!transcript?.sessionName) return null;
     return { name: transcript.sessionName };
   },
   render(data, _ctx) {
@@ -4908,8 +4739,7 @@ var todayCostWidget = {
     const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
     const sessionId = ctx.stdin.session_id || "default";
     const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost);
-    if (dailyTotal <= 0)
-      return null;
+    if (dailyTotal <= 0) return null;
     return { dailyTotal };
   },
   render(data, ctx) {
@@ -4923,8 +4753,7 @@ import { open as open3, stat as stat10 } from "fs/promises";
 import { join as join7 } from "path";
 var CHUNK = 16 * 1024;
 function resolvePastedText(display, pastedContents) {
-  if (!pastedContents)
-    return display;
+  if (!pastedContents) return display;
   return display.replace(
     /\[Pasted text #(\d+)[^\]]*\]/g,
     (match, id) => pastedContents[id]?.content ?? match
@@ -4937,8 +4766,7 @@ async function getLastUserPrompt(sessionId) {
     const fileStat = await stat10(historyPath);
     if (historyCache && historyCache.path === historyPath && historyCache.fileSize === fileStat.size) {
       const cached = historyCache.results.get(sessionId);
-      if (cached !== void 0)
-        return cached;
+      if (cached !== void 0) return cached;
     } else {
       historyCache = { path: historyPath, fileSize: fileStat.size, results: /* @__PURE__ */ new Map() };
     }
@@ -4949,8 +4777,7 @@ async function getLastUserPrompt(sessionId) {
       await fd.read(buffer, 0, size, fileStat.size - size);
       const lines = buffer.toString("utf-8").split("\n");
       for (let i = lines.length - 1; i >= 0; i--) {
-        if (!lines[i])
-          continue;
+        if (!lines[i]) continue;
         try {
           const entry = JSON.parse(lines[i]);
           if (entry.sessionId === sessionId && entry.display?.trim() && entry.timestamp) {
@@ -4980,8 +4807,7 @@ var lastPromptWidget = {
   name: "Last Prompt",
   async getData(ctx) {
     const sessionId = ctx.stdin.session_id;
-    if (!sessionId)
-      return null;
+    if (!sessionId) return null;
     return getLastUserPrompt(sessionId);
   },
   render(data, _ctx) {
@@ -4997,8 +4823,7 @@ var vimModeWidget = {
   name: "Vim Mode",
   async getData(ctx) {
     const mode = ctx.stdin.vim?.mode;
-    if (!mode)
-      return null;
+    if (!mode) return null;
     return { mode };
   },
   render(data, _ctx) {
@@ -5015,8 +4840,7 @@ var apiDurationWidget = {
   async getData(ctx) {
     const totalMs = ctx.stdin.cost?.total_duration_ms;
     const apiMs = ctx.stdin.cost?.total_api_duration_ms;
-    if (!totalMs || !apiMs || totalMs <= 0)
-      return null;
+    if (!totalMs || !apiMs || totalMs <= 0) return null;
     const percentage = Math.round(apiMs / totalMs * 100);
     return { percentage: Math.min(percentage, 100) };
   },
@@ -5114,8 +4938,7 @@ async function resolveTag(pattern, cwd) {
       cwd,
       500
     )).trim();
-    if (!described)
-      return null;
+    if (!described) return null;
     const countStr = (await execGit(["rev-list", "--count", `${described}..HEAD`], cwd, 500)).trim();
     const count = parseInt(countStr, 10);
     return { name: described, count: Number.isFinite(count) ? count : 0 };
@@ -5128,11 +4951,9 @@ var tagStatusWidget = {
   name: "Tag Status",
   async getData(ctx) {
     const cwd = ctx.stdin.workspace?.current_dir;
-    if (!cwd)
-      return null;
+    if (!cwd) return null;
     const patterns = ctx.config.tagPatterns ?? ["v*"];
-    if (patterns.length === 0)
-      return null;
+    if (patterns.length === 0) return null;
     const key = patterns.join("|");
     if (tagCache?.cwd === cwd && tagCache.key === key && Date.now() - tagCache.timestamp < TAG_CACHE_TTL_MS) {
       return tagCache.data;
@@ -5150,8 +4971,7 @@ var tagStatusWidget = {
     const icon = colorize(ICON.label, theme.info);
     const parts = data.tags.map(({ name, count }) => {
       const nameColored = colorize(name, theme.branch);
-      if (count === 0)
-        return nameColored;
+      if (count === 0) return nameColored;
       return `${nameColored}${colorize(`+${count}`, theme.warning)}`;
     });
     return `${icon} ${parts.join(" ")}`;
@@ -5164,8 +4984,7 @@ var slashCommandWidget = {
   name: "Slash Command",
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
-    if (!transcript)
-      return null;
+    if (!transcript) return null;
     return getActiveSlashCommand(transcript);
   },
   render(data, _ctx) {
@@ -5180,8 +4999,7 @@ var agentModeWidget = {
   async getData(ctx) {
     const agentName = ctx.stdin.agent?.name?.trim();
     const agentType = ctx.stdin.agent_type?.trim();
-    if (!agentName && !agentType)
-      return null;
+    if (!agentName && !agentType) return null;
     return {
       agentName: agentName || void 0,
       agentType: agentType || void 0
@@ -5189,10 +5007,8 @@ var agentModeWidget = {
   },
   render(data) {
     const parts = [];
-    if (data.agentName)
-      parts.push(`${ICON.person} ${data.agentName}`);
-    if (data.agentType)
-      parts.push(`${ICON.robot} ${data.agentType}`);
+    if (data.agentName) parts.push(`${ICON.person} ${data.agentName}`);
+    if (data.agentType) parts.push(`${ICON.robot} ${data.agentType}`);
     return parts.join(" \xB7 ");
   }
 };
@@ -5211,8 +5027,7 @@ async function readAccountEmail() {
   } catch {
     return null;
   }
-  if (isFresh(emailCache, path6, mtimeMs))
-    return emailCache.email;
+  if (isFresh(emailCache, path6, mtimeMs)) return emailCache.email;
   const cacheFile = fileCachePath(`account-${hashToken(path6)}.json`);
   const cached = (await loadFileCache(cacheFile, ACCOUNT_CACHE_TTL_SECONDS))?.data;
   if (isFresh(cached, path6, mtimeMs)) {
@@ -5234,8 +5049,7 @@ function resolveAccountLabel(email, labels) {
   const wanted = email.toLowerCase();
   for (const [key, label] of Object.entries(labels ?? {})) {
     const alias = typeof label === "string" ? label.trim() : "";
-    if (alias && key.trim().toLowerCase() === wanted)
-      return alias;
+    if (alias && key.trim().toLowerCase() === wanted) return alias;
   }
   return email.split("@")[0] || email;
 }
@@ -5244,8 +5058,7 @@ var accountWidget = {
   name: "Account",
   async getData(ctx) {
     const email = await readAccountEmail();
-    if (!email)
-      return null;
+    if (!email) return null;
     return { label: resolveAccountLabel(email, ctx.config.accountLabels) };
   },
   render(data) {
@@ -5372,10 +5185,8 @@ var MOD_UNAVAILABLE_WIDGETS = ["cacheHit"];
 var SURFACES = ["pane", "band"];
 var NAMED_MODES = ["compact", "normal", "detailed"];
 function resolveRenderMode(env) {
-  if (env.CLAUDE_DASHBOARD_MOD !== "1")
-    return { fromMod: false };
-  if (env.CLAUDE_DASHBOARD_MOD_SETTINGS === "1")
-    return { fromMod: true, printSettings: true };
+  if (env.CLAUDE_DASHBOARD_MOD !== "1") return { fromMod: false };
+  if (env.CLAUDE_DASHBOARD_MOD_SETTINGS === "1") return { fromMod: true, printSettings: true };
   if (env.CLAUDE_DASHBOARD_BAND_OFF) {
     return { fromMod: true, clearSession: env.CLAUDE_DASHBOARD_BAND_OFF };
   }
@@ -5383,8 +5194,7 @@ function resolveRenderMode(env) {
     return { fromMod: true, surface: "band", markSession: env.CLAUDE_DASHBOARD_BAND_SESSION };
   }
   const requested = env.CLAUDE_DASHBOARD_SURFACE;
-  if (!requested || !SURFACES.includes(requested))
-    return { fromMod: true };
+  if (!requested || !SURFACES.includes(requested)) return { fromMod: true };
   const view = env.CLAUDE_DASHBOARD_PANE_VIEW;
   return requested === "pane" && isPaneView(view) && view !== "dashboard" ? { fromMod: true, surface: requested, paneView: view } : { fromMod: true, surface: requested };
 }
@@ -5437,11 +5247,9 @@ async function scanOne(dir, base, mtime, now) {
     readMeta(join8(dir, `${base}${META_SUFFIX}`)),
     parseTranscript(join8(dir, `${base}.jsonl`))
   ]);
-  if (!meta || !parsed)
-    return null;
+  if (!meta || !parsed) return null;
   let status = parsed.lastStopReason === "end_turn" ? "done" : "running";
-  if (status === "running" && now - mtime > STALE_AFTER_MS)
-    status = "stale";
+  if (status === "running" && now - mtime > STALE_AFTER_MS) status = "stale";
   const running = getRunningTools(parsed).at(-1);
   return {
     id: base.replace(/^agent-/, ""),
@@ -5457,8 +5265,7 @@ async function scanOne(dir, base, mtime, now) {
   };
 }
 function applyNotification(agent, notified) {
-  if (agent.status === "done" || !notified || notified.status === "running")
-    return agent;
+  if (agent.status === "done" || !notified || notified.status === "running") return agent;
   return notified.status === "completed" ? { ...agent, status: "done" } : { ...agent, status: "failed", endStatus: notified.status };
 }
 var STATUS_ORDER = { running: 0, stale: 1, failed: 2, done: 3 };
@@ -5515,8 +5322,7 @@ function modelLabel(model) {
 function displayPath(path6, base) {
   if (base && isAbsolute(path6)) {
     const rel = relative2(base, path6);
-    if (rel && !rel.startsWith("..") && !isAbsolute(rel))
-      return rel;
+    if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;
   }
   const home = homedir4();
   return path6.startsWith(home + sep) ? `~${path6.slice(home.length)}` : path6;
@@ -5528,8 +5334,7 @@ var PROMPT_CHARS = 48;
 function renderTurns(v) {
   const { transcript, t, theme, now } = v;
   const turns = transcript.turns;
-  if (turns.length === 0)
-    return emptyView(v, ICON.scroll, t.turns, t.emptyTurns);
+  if (turns.length === 0) return emptyView(v, ICON.scroll, t.turns, t.emptyTurns);
   const recent = turns.slice(-MAX_TURN_LINES);
   const spark = colorize(sparkline(recent.map((x) => x.tokensIn + x.tokensOut)), theme.info);
   const lines = [header(v, ICON.scroll, t.turns, String(transcript.turnCount), spark)];
@@ -5557,8 +5362,7 @@ function renderTurns(v) {
 var DESCRIPTION_CHARS = 32;
 function renderAgents(v, agents) {
   const { t, theme, now } = v;
-  if (agents.length === 0)
-    return emptyView(v, ICON.robot, t.agents, t.emptyAgents);
+  if (agents.length === 0) return emptyView(v, ICON.robot, t.agents, t.emptyAgents);
   const running = agents.filter((a) => a.status === "running").length;
   const lines = [header(v, ICON.robot, t.agents, `${running} ${t.running}`, `${agents.length}`)];
   for (const a of agents) {
@@ -5590,8 +5394,7 @@ function collectFiles(main2, agents) {
   const rows = /* @__PURE__ */ new Map();
   const row = (path6) => {
     let r = rows.get(path6);
-    if (!r)
-      rows.set(path6, r = { path: path6, mainEdits: 0, agentEdits: 0, agentCount: 0, lastAt: 0 });
+    if (!r) rows.set(path6, r = { path: path6, mainEdits: 0, agentEdits: 0, agentCount: 0, lastAt: 0 });
     return r;
   };
   for (const [path6, f] of main2) {
@@ -5614,8 +5417,7 @@ function collectFiles(main2, agents) {
 function renderFiles(v, agents) {
   const { t, theme, ctx } = v;
   const rows = collectFiles(v.transcript.touchedFiles, agents);
-  if (rows.length === 0)
-    return emptyView(v, ICON.pencil, t.files, t.emptyFiles);
+  if (rows.length === 0) return emptyView(v, ICON.pencil, t.files, t.emptyFiles);
   const base = ctx.stdin.workspace?.project_dir ?? ctx.stdin.workspace?.current_dir;
   const lines = [header(v, ICON.pencil, t.files, String(rows.length))];
   for (const r of rows.slice(0, MAX_FILE_LINES)) {
@@ -5626,8 +5428,7 @@ function renderFiles(v, agents) {
     const count = colorize(`\u270E${r.mainEdits + r.agentEdits}`.padEnd(4), theme.accent);
     lines.push(`${count} ${colorize(displayPath(r.path, base), theme.folder)}  ${colorize(source, theme.secondary)}`);
   }
-  if (rows.length > MAX_FILE_LINES)
-    lines.push(colorize(`  +${rows.length - MAX_FILE_LINES}`, theme.secondary));
+  if (rows.length > MAX_FILE_LINES) lines.push(colorize(`  +${rows.length - MAX_FILE_LINES}`, theme.secondary));
   return lines;
 }
 
@@ -5635,17 +5436,13 @@ function renderFiles(v, agents) {
 function renderTodos(v) {
   const { t, theme } = v;
   const items = extractTodoList(v.transcript);
-  if (items.length === 0)
-    return emptyView(v, ICON.clipboard, t.todos, t.emptyTodos);
+  if (items.length === 0) return emptyView(v, ICON.clipboard, t.todos, t.emptyTodos);
   const done = items.filter((i) => i.status === "completed").length;
   const lines = [header(v, ICON.clipboard, t.todos, `${done}/${items.length}`)];
   for (const item of items) {
-    if (item.status === "completed")
-      lines.push(dim(v, `\u2713 ${item.content}`));
-    else if (item.status === "in_progress")
-      lines.push(colorize(`\u25B6 ${item.content}`, theme.accent));
-    else
-      lines.push(`${colorize("\u25CB", theme.secondary)} ${item.content}`);
+    if (item.status === "completed") lines.push(dim(v, `\u2713 ${item.content}`));
+    else if (item.status === "in_progress") lines.push(colorize(`\u25B6 ${item.content}`, theme.accent));
+    else lines.push(`${colorize("\u25CB", theme.secondary)} ${item.content}`);
   }
   return lines;
 }
@@ -5657,8 +5454,7 @@ var DENIED_RE = /denied|not allowed|blocked/i;
 function renderErrors(v) {
   const { t, theme } = v;
   const errors = v.transcript.toolErrors;
-  if (errors.length === 0)
-    return emptyView(v, ICON.warning, t.errors, t.emptyErrors);
+  if (errors.length === 0) return emptyView(v, ICON.warning, t.errors, t.emptyErrors);
   const lines = [header(v, ICON.warning, t.errors, String(errors.length))];
   for (const e of errors.slice(-MAX_ERROR_LINES).reverse()) {
     const marker = DENIED_RE.test(e.message) ? ICON.noEntry : colorize("\u2717", theme.danger);
@@ -5676,8 +5472,7 @@ var SUMMARY_CHARS = 48;
 function renderBackground(v) {
   const { t, theme, now } = v;
   const tasks = [...v.transcript.backgroundTasks.values()];
-  if (tasks.length === 0)
-    return emptyView(v, ICON.hourglass, t.background, t.emptyBackground);
+  if (tasks.length === 0) return emptyView(v, ICON.hourglass, t.background, t.emptyBackground);
   tasks.sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
   const idle = isSessionIdle(v);
   const running = idle ? 0 : tasks.filter((x) => x.status === "running").length;
@@ -5704,8 +5499,7 @@ function renderBackground(v) {
 var MAX_FILE_AGENTS = 100;
 async function renderPaneView(view, ctx, now = Date.now()) {
   const transcript = await getTranscript(ctx);
-  if (!transcript)
-    return colorize(ctx.translations.paneViews.noTranscript, getTheme().secondary);
+  if (!transcript) return colorize(ctx.translations.paneViews.noTranscript, getTheme().secondary);
   const v = makeViewContext(ctx, transcript, now);
   const transcriptPath = ctx.stdin.transcript_path;
   let lines;
@@ -5764,8 +5558,7 @@ async function renderOverview(ctx) {
 }
 async function section(title, rows) {
   const body = await rows;
-  if (body.length === 0)
-    return [];
+  if (body.length === 0) return [];
   const rule = "\u2500".repeat(Math.max(0, RULE_WIDTH - displayWidth(title) - 2));
   return [colorize(` ${title} ${rule}`, getTheme().secondary), ...body];
 }
@@ -5779,8 +5572,7 @@ async function usageRows(ctx) {
   }
   const rows = LIMIT_ROWS.flatMap((row, i) => {
     const data = limits[i];
-    if (!data)
-      return [];
+    if (!data) return [];
     const reset = data.resetsAt ? `  ${formatTimeRemaining(data.resetsAt, ctx.translations)}` : "";
     return [`  ${padDisplay(ctx.translations.labels[row.label], LABEL_WIDTH)}${gauge(data.utilization)}${reset}`];
   });
@@ -5796,8 +5588,7 @@ async function contextRows(ctx) {
     const usage = `${formatTokens(context.inputTokens)} / ${formatTokens(context.contextSize)}`;
     rows.push(`  ${gauge(context.percentage)}  ${colorize(usage, getTheme().secondary)}`);
   }
-  if (breakdown)
-    rows.push(`  ${breakdown}`);
+  if (breakdown) rows.push(`  ${breakdown}`);
   return rows;
 }
 async function joinedRows(groups, ctx) {
@@ -5811,16 +5602,13 @@ function gauge(percent) {
 }
 var isDisabled = (id, ctx) => ctx.config.disabledWidgets?.includes(id) ?? false;
 async function widgetData(id, ctx) {
-  if (isDisabled(id, ctx))
-    return null;
+  if (isDisabled(id, ctx)) return null;
   return (await loadWidgetData(id, ctx))?.data ?? null;
 }
 async function widgetText(id, ctx, hideErrors = false) {
-  if (isDisabled(id, ctx))
-    return null;
+  if (isDisabled(id, ctx)) return null;
   const loaded = await loadWidgetData(id, ctx);
-  if (!loaded || hideErrors && loaded.data.isError)
-    return null;
+  if (!loaded || hideErrors && loaded.data.isError) return null;
   return renderLoadedWidget(id, loaded, ctx)?.output || null;
 }
 function padDisplay(text, width) {
@@ -5829,8 +5617,7 @@ function padDisplay(text, width) {
 var WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/;
 function displayWidth(text) {
   let width = 0;
-  for (const ch of text)
-    width += WIDE_CHAR.test(ch) ? 2 : 1;
+  for (const ch of text) width += WIDE_CHAR.test(ch) ? 2 : 1;
   return width;
 }
 
@@ -5840,38 +5627,32 @@ import path5 from "path";
 var BAND_MARKER_TTL_MS = 18e4;
 var SAFE_SESSION_ID = /^[A-Za-z0-9-]{1,128}$/;
 function bandMarkerPath(sessionId, dir = FILE_CACHE_DIR) {
-  if (!SAFE_SESSION_ID.test(sessionId))
-    return null;
+  if (!SAFE_SESSION_ID.test(sessionId)) return null;
   return path5.join(dir, `band-${sessionId}`);
 }
 async function markBand(sessionId, dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
-  if (!file)
-    return;
+  if (!file) return;
   await mkdir5(dir, { recursive: true });
   await writeFile5(file, String(Date.now()));
 }
 async function clearBand(sessionId, dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
-  if (!file)
-    return;
+  if (!file) return;
   try {
     await unlink3(file);
   } catch (err) {
-    if (!isErrnoException(err, "ENOENT"))
-      throw err;
+    if (!isErrnoException(err, "ENOENT")) throw err;
   }
 }
 async function isBandActive(sessionId, now = Date.now(), dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
-  if (!file)
-    return false;
+  if (!file) return false;
   try {
     const { mtimeMs } = await stat13(file);
     return now - mtimeMs < BAND_MARKER_TTL_MS;
   } catch (err) {
-    if (!isErrnoException(err, "ENOENT"))
-      debugLog("band-marker", "stat failed", err);
+    if (!isErrnoException(err, "ENOENT")) debugLog("band-marker", "stat failed", err);
     return false;
   }
 }
@@ -5925,8 +5706,7 @@ function convertStdinLimit(window) {
 }
 function parseStdinRateLimits(stdin) {
   const rl = stdin.rate_limits;
-  if (!rl)
-    return null;
+  if (!rl) return null;
   return {
     five_hour: rl.five_hour ? convertStdinLimit(rl.five_hour) : null,
     seven_day: rl.seven_day ? convertStdinLimit(rl.seven_day) : null,

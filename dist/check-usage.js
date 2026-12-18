@@ -42,10 +42,8 @@ function execKeychainAsync() {
       ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
       { encoding: "utf-8", timeout: 3e3 },
       (error, stdout) => {
-        if (error)
-          reject(error);
-        else
-          resolve(stdout.trim());
+        if (error) reject(error);
+        else resolve(stdout.trim());
       }
     );
   });
@@ -95,13 +93,12 @@ function hashToken(token) {
 }
 
 // scripts/version.ts
-var VERSION = "1.37.0";
+var VERSION = "1.37.1";
 
 // scripts/utils/debug.ts
 var DEBUG = process.env.DEBUG === "claude-dashboard" || process.env.DEBUG === "1" || process.env.DEBUG === "true";
 function debugLog(context, message, error) {
-  if (!DEBUG)
-    return;
+  if (!DEBUG) return;
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   const prefix = `[claude-dashboard:${context}]`;
   if (error) {
@@ -138,13 +135,10 @@ async function loadFileCache(cacheFile, ttlSeconds) {
   try {
     const raw = await readFile2(cacheFile, "utf-8");
     const entry = JSON.parse(raw);
-    if (typeof entry.timestamp !== "number")
-      return null;
-    if (!("data" in entry))
-      return null;
+    if (typeof entry.timestamp !== "number") return null;
+    if (!("data" in entry)) return null;
     const ageSeconds = (Date.now() - entry.timestamp) / 1e3;
-    if (ageSeconds < ttlSeconds)
-      return entry;
+    if (ageSeconds < ttlSeconds) return entry;
     return null;
   } catch {
     return null;
@@ -166,16 +160,13 @@ async function saveFileCache(cacheFile, data, mode = 384) {
 }
 async function cleanupExpiredCache(cacheDir = FILE_CACHE_DIR) {
   const now = Date.now();
-  if (now - lastCleanupTime < CLEANUP_INTERVAL_MS)
-    return;
+  if (now - lastCleanupTime < CLEANUP_INTERVAL_MS) return;
   lastCleanupTime = now;
   try {
     const files = await readdir(cacheDir);
     for (const file of files) {
-      if (!file.endsWith(".json"))
-        continue;
-      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p)))
-        continue;
+      if (!file.endsWith(".json")) continue;
+      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p))) continue;
       const filePath = path.join(cacheDir, file);
       try {
         const fileStat = await stat2(filePath);
@@ -203,8 +194,7 @@ function getCacheFilePath(tokenHash) {
 }
 function isCacheValid(tokenHash, ttlSeconds) {
   const cache = usageCacheMap.get(tokenHash);
-  if (!cache)
-    return false;
+  if (!cache) return false;
   const ageSeconds = (Date.now() - cache.timestamp) / 1e3;
   const effectiveTtl = cache.isError ? NEGATIVE_CACHE_SECONDS : ttlSeconds;
   return ageSeconds < effectiveTtl;
@@ -214,11 +204,9 @@ async function fetchUsageLimits(ttlSeconds = 300) {
   if (!token) {
     if (lastTokenHash) {
       const cached = usageCacheMap.get(lastTokenHash);
-      if (cached && !cached.isError)
-        return cached.data;
+      if (cached && !cached.isError) return cached.data;
       const fileCache = await loadFileCache2(lastTokenHash, STALE_FALLBACK_SECONDS);
-      if (fileCache)
-        return fileCache;
+      if (fileCache) return fileCache;
     }
     return null;
   }
@@ -247,8 +235,7 @@ async function fetchUsageLimits(ttlSeconds = 300) {
   pendingRequests.set(tokenHash, requestPromise);
   try {
     const result = await requestPromise;
-    if (result)
-      return result;
+    if (result) return result;
     const staleMemory = usageCacheMap.get(tokenHash);
     debugLog("api", `Setting negative cache for ${NEGATIVE_CACHE_SECONDS}s`);
     usageCacheMap.set(tokenHash, {
@@ -256,11 +243,9 @@ async function fetchUsageLimits(ttlSeconds = 300) {
       timestamp: Date.now(),
       isError: true
     });
-    if (staleMemory && !staleMemory.isError)
-      return staleMemory.data;
+    if (staleMemory && !staleMemory.isError) return staleMemory.data;
     const staleFile = await loadFileCache2(tokenHash, STALE_FALLBACK_SECONDS);
-    if (staleFile)
-      return staleFile;
+    if (staleFile) return staleFile;
     return null;
   } finally {
     pendingRequests.delete(tokenHash);
@@ -363,27 +348,22 @@ async function fetchFromApi(token, tokenHash) {
   }
 }
 function validateLimitWindow(raw) {
-  if (!raw || typeof raw !== "object")
-    return null;
+  if (!raw || typeof raw !== "object") return null;
   const w = raw;
-  if (typeof w.utilization !== "number")
-    return null;
+  if (typeof w.utilization !== "number") return null;
   return {
     utilization: w.utilization,
     resets_at: typeof w.resets_at === "string" ? w.resets_at : null
   };
 }
 function findWeeklyScopedLimit(limits, modelDisplayName) {
-  if (!Array.isArray(limits))
-    return null;
+  if (!Array.isArray(limits)) return null;
   const entry = limits.find((raw) => {
-    if (!raw || typeof raw !== "object")
-      return false;
+    if (!raw || typeof raw !== "object") return false;
     const l = raw;
     return l.kind === "weekly_scoped" && l.scope?.model?.display_name === modelDisplayName;
   });
-  if (!entry)
-    return null;
+  if (!entry) return null;
   return validateLimitWindow({ utilization: entry.percent, resets_at: entry.resets_at });
 }
 async function parseAndCacheLimits(data, tokenHash) {
@@ -508,10 +488,8 @@ async function detectModelFromCodexExec() {
         encoding: "utf-8",
         timeout: 1e4
       }, (error, stdout) => {
-        if (error)
-          reject(error);
-        else
-          resolve(stdout);
+        if (error) reject(error);
+        else resolve(stdout);
       });
     });
     const match = output.match(/^model:\s*(.+)$/m);
@@ -715,10 +693,8 @@ async function getTokenFromKeychain() {
         ["find-generic-password", "-s", KEYCHAIN_SERVICE_NAME, "-a", MAIN_ACCOUNT_KEY, "-w"],
         { encoding: "utf-8", timeout: 3e3 },
         (error, stdout) => {
-          if (error)
-            reject(error);
-          else
-            resolve(stdout.trim());
+          if (error) reject(error);
+          else resolve(stdout.trim());
         }
       );
     });
@@ -1107,8 +1083,7 @@ function formatTimeRemaining(resetAt, t) {
   const reset = typeof resetAt === "string" ? new Date(resetAt) : resetAt;
   const now = /* @__PURE__ */ new Date();
   const diffMs = reset.getTime() - now.getTime();
-  if (diffMs <= 0)
-    return `0${t.time.minutes}`;
+  if (diffMs <= 0) return `0${t.time.minutes}`;
   const totalMinutes = Math.floor(diffMs / (1e3 * 60));
   const totalHours = Math.floor(totalMinutes / 60);
   const days = Math.floor(totalHours / 24);
@@ -1140,14 +1115,10 @@ function formatWindowLabel(windowSeconds, fallback, t) {
   const MINUTE = 60;
   const HOUR = 60 * MINUTE;
   const DAY = 24 * HOUR;
-  if (windowSeconds === 5 * HOUR)
-    return t.labels["5h"];
-  if (windowSeconds === 7 * DAY)
-    return t.labels["7d"];
-  if (windowSeconds >= DAY)
-    return `${Math.round(windowSeconds / DAY)}${t.time.days}`;
-  if (windowSeconds >= HOUR)
-    return `${Math.round(windowSeconds / HOUR)}${t.time.hours}`;
+  if (windowSeconds === 5 * HOUR) return t.labels["5h"];
+  if (windowSeconds === 7 * DAY) return t.labels["7d"];
+  if (windowSeconds >= DAY) return `${Math.round(windowSeconds / DAY)}${t.time.days}`;
+  if (windowSeconds >= HOUR) return `${Math.round(windowSeconds / HOUR)}${t.time.hours}`;
   return `${Math.max(1, Math.round(windowSeconds / MINUTE))}${t.time.minutes}`;
 }
 
@@ -2106,10 +2077,8 @@ var COLORS = {
 };
 function getColorForPercent(percent) {
   const theme = getTheme();
-  if (percent <= 50)
-    return theme.safe;
-  if (percent <= 80)
-    return theme.warning;
+  if (percent <= 50) return theme.safe;
+  if (percent <= 80) return theme.warning;
   return theme.danger;
 }
 function colorize(text, color) {
@@ -2393,8 +2362,7 @@ function getTranslationsByLang(lang) {
 var BOX_WIDTH = 40;
 var CHECK_USAGE_TTL_SECONDS = 60;
 function normalizeToISO(dateStr) {
-  if (!dateStr)
-    return null;
+  if (!dateStr) return null;
   const date = new Date(dateStr);
   return isNaN(date.getTime()) ? null : date.toISOString();
 }
@@ -2592,10 +2560,8 @@ function isWeeklyWindow(windowSeconds, positionalDefault) {
   return windowSeconds >= 86400;
 }
 function parseCodexUsage(limits, installed) {
-  if (!installed)
-    return createNotInstalledResult("Codex");
-  if (!limits)
-    return createErrorResult("Codex");
+  if (!installed) return createNotInstalledResult("Codex");
+  if (!limits) return createErrorResult("Codex");
   const primaryIsWeekly = limits.primary ? isWeeklyWindow(limits.primary.windowSeconds, false) : false;
   const secondaryIsWeekly = limits.secondary ? isWeeklyWindow(limits.secondary.windowSeconds, true) : false;
   const fiveHour = limits.primary && !primaryIsWeekly ? limits.primary : limits.secondary && !secondaryIsWeekly ? limits.secondary : null;
@@ -2619,10 +2585,8 @@ function resolveGemini(limits, installed) {
   return { active: installed && !retired, data: retired ? null : limits };
 }
 function parseGeminiUsage(limits, installed) {
-  if (!installed)
-    return createNotInstalledResult("Gemini");
-  if (!limits)
-    return createErrorResult("Gemini");
+  if (!installed) return createNotInstalledResult("Gemini");
+  if (!limits) return createErrorResult("Gemini");
   const buckets = limits.buckets?.map((b) => ({
     modelId: b.modelId || "unknown",
     usedPercent: b.usedPercent,
@@ -2642,10 +2606,8 @@ function parseGeminiUsage(limits, installed) {
   };
 }
 function parseAntigravityUsage(limits, installed) {
-  if (!installed)
-    return createNotInstalledResult("Antigravity");
-  if (!limits)
-    return createErrorResult("Antigravity");
+  if (!installed) return createNotInstalledResult("Antigravity");
+  if (!limits) return createErrorResult("Antigravity");
   let worst = null;
   for (const group of limits.groups) {
     if (group.usedPercent !== null && (worst?.usedPercent == null || group.usedPercent > worst.usedPercent)) {
@@ -2678,10 +2640,8 @@ function parseAntigravityUsage(limits, installed) {
   };
 }
 function parseZaiUsage(limits, installed) {
-  if (!installed)
-    return createNotInstalledResult("z.ai");
-  if (!limits)
-    return createErrorResult("z.ai");
+  if (!installed) return createNotInstalledResult("z.ai");
+  if (!limits) return createErrorResult("z.ai");
   return {
     name: "z.ai",
     available: true,
@@ -2762,8 +2722,7 @@ async function main() {
   outputLines.push(colorize(renderLine(), COLORS.gray));
   outputLines.push("");
   const claudeLines = renderGenericSection("Claude", claudeUsage, t, (parts) => {
-    if (claudeUsage.plan)
-      parts.push(`Plan: ${colorize(claudeUsage.plan, COLORS.pastelGray)}`);
+    if (claudeUsage.plan) parts.push(`Plan: ${colorize(claudeUsage.plan, COLORS.pastelGray)}`);
   });
   if (claudeLines.length > 0) {
     outputLines.push(...claudeLines);
@@ -2792,8 +2751,7 @@ async function main() {
   }
   if (zaiInstalled) {
     const zaiLines = renderGenericSection("z.ai", zaiUsage, t, (parts) => {
-      if (zaiUsage.model)
-        parts.push(`Model: ${colorize(zaiUsage.model, COLORS.pastelGray)}`);
+      if (zaiUsage.model) parts.push(`Model: ${colorize(zaiUsage.model, COLORS.pastelGray)}`);
     });
     if (zaiLines.length > 0) {
       outputLines.push(...zaiLines);
