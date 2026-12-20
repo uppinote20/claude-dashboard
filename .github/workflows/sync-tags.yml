@@ -1,0 +1,231 @@
+# st sync-tags workflow v0.4.4 sha256:9d88429c0b41
+# st sync tags — installed by `/st:setup` (or copy to .github/workflows/sync-tags.yml) in a repo that declares
+# `.claude/sync-tags.json` {"sync": [...]} (or a scope {"dir": ..., "sync": [...]}). Rules: docs/design/sync-config.md
+# in the supertether repo.
+#
+# - Shows a `sync/tags` commit status on the PR head: success when every declared
+#   `sync/<kind>/<branch>` tag on origin points at the head, failure naming the missing/stale ones.
+#   Re-evaluated when the branch is pushed and again when sync tags are pushed
+#   (/st:ship-sync pushes the branch first, then the tags — the second run turns it green).
+# - With `scopes` in the config, only the scopes the PR touched need tags (`sync/<kind>@<scope>/<branch>`;
+#   root-scope files use `sync/<kind>/<branch>`), and only for that scope's kinds: its own "sync" when it is
+#   {"dir": ..., "sync": [...]}, else the top-level "sync". Every declared kind is required, simplify included
+#   (`simplifyGate` was removed in 0.4.0 and is ignored).
+# - When a PR is merged without its declared tags at the merged head, opens a follow-up issue assigned
+#   to the author and comments on the PR naming the missing tags (after the fact: a Free private repo cannot require a status check),
+#   then deletes the branch's sync tags.
+# This covers what the local hook cannot see: web-UI merges, merges by someone else, bot PRs.
+# On a Free private repo a status cannot be made required; it is visible, not enforced.
+name: sync tags
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    tags: ["sync/**"]
+
+permissions:
+  contents: write   # delete tags after merge
+  statuses: write   # sync/tags commit status
+  pull-requests: write  # post-merge comment when tags were missing
+  issues: write         # (PR conversation comments go through the issues API)
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Evaluate or clean up sync tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          # Decision logic lives here; the shell below only does git/gh I/O.
+          #   cfg   -> 2 lines: required kinds (union over all scopes; empty = nothing to require),
+          #            scoped (0 | 1 | err)
+          #   items <file of changed paths> -> required "kind" / "kind@scope" items
+          pysync() {
+            python3 - "$@" <<'PY'
+          import json, os, re, sys
+          KINDS = ("test", "handbook", "simplify")
+          p = ".claude/sync-tags.json"
+          cfg, bad = {}, False
+          if os.path.exists(p):
+              try:
+                  cfg = json.load(open(p))
+                  bad = not isinstance(cfg, dict)
+              except ValueError:
+                  bad = True
+          if bad:
+              cfg = {}
+          ks = cfg.get("sync") or []
+          ks = [k for k in ks if k in KINDS] if isinstance(ks, list) else []
+          # "simplifyGate" was removed in 0.4.0: ignored, whatever its value
+          scopes, own = {}, {}  # name -> "dir/", name -> own kinds (absent = inherits the top-level "sync")
+          sc = cfg.get("scopes")
+          if sc is not None and sc != {}:
+              if not isinstance(sc, dict):
+                  bad = True
+              else:
+                  for name, v in sc.items():
+                      d = v.get("dir") if isinstance(v, dict) else v
+                      if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or not isinstance(d, str):
+                          bad = True
+                          continue
+                      if isinstance(v, dict) and "sync" in v:
+                          s = v["sync"]
+                          if not isinstance(s, list) or not all(isinstance(k, str) for k in s):
+                              bad = True
+                              continue
+                          own[name] = [k for k in s if k in KINDS]
+                      while d.startswith("./"):
+                          d = d[2:]
+                      if d.startswith("/") or any(x in ("", ".", "..") for x in d.rstrip("/").split("/")):
+                          bad = True
+                          continue
+                      scopes[name] = d.rstrip("/") + "/"
+                  if len(set(scopes.values())) != len(scopes):
+                      bad = True
+          def req(scope):  # "" = root scope: always the top-level "sync"
+              return own.get(scope, ks)
+          union = []
+          for s in [""] + list(scopes):
+              union += [k for k in req(s) if k not in union]
+          if sys.argv[1] == "cfg":
+              print(" ".join(union))
+              print("err" if bad else ("1" if scopes else "0"))
+          else:
+              touched = set()
+              for line in open(sys.argv[2], encoding="utf-8"):
+                  path = line.rstrip("\n")
+                  if not path:
+                      continue
+                  best = ""
+                  for name, d in scopes.items():
+                      if path.startswith(d) and len(d) > len(scopes.get(best, "")):
+                          best = name
+                  touched.add(best)
+              print(" ".join(k + ("@" + s if s else "") for k in union for s in sorted(touched) if k in req(s)))
+          PY
+          }
+          # Exact refs of one branch's sync tags: `sync/<kind>[@<scope>]/<branch>`, branch compared as a literal.
+          # (ls-remote globs tail-match and `*` crosses `/`, so the listing is only a candidate set.)
+          branch_refs() {
+            git ls-remote origin "refs/tags/sync/*/$1" | cut -f2 | awk -v b="$1" '
+              { r = $0; if (r ~ /\^\{\}$/) next
+                if (substr(r, 1, 15) != "refs/tags/sync/") next
+                r = substr(r, 16); i = index(r, "/"); if (!i) next
+                head = substr(r, 1, i - 1)
+                if (head !~ /^(test|handbook|simplify)(@[a-z0-9][a-z0-9-]*)?$/) next
+                if (substr(r, i + 1) == b) print $0 }'
+          }
+
+          cfg=$(pysync cfg)
+          { read -r kinds; read -r scoped; } <<<"$cfg"
+
+          pr_num=$PR_NUMBER
+          if [ "$EVENT" = "push" ]; then
+            rest=${REF#refs/tags/sync/}          # <kind>[@<scope>]/<branch>
+            branch=${rest#*/}
+            sha=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+            [ -n "$sha" ] || { echo "branch $branch is gone; nothing to evaluate"; exit 0; }
+            if [ "$scoped" = 1 ] && [ -n "$kinds" ]; then
+              pr_num=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="${GITHUB_REPOSITORY%%/*}:$branch" \
+                --jq '.[0].number // empty' 2>/dev/null) || pr_num=""
+              [ -n "$pr_num" ] || { echo "no open PR for $branch; nothing to evaluate"; exit 0; }
+            fi
+          else
+            branch=$PR_BRANCH
+            sha=$PR_SHA
+          fi
+
+          # Required items: kinds, or kind@scope for the scopes the PR touched (each scope's own kinds).
+          # $kinds is the union over all scopes, so it is empty only when nothing is required anywhere.
+          undetermined=""
+          items=""
+          if [ "$scoped" = err ]; then
+            undetermined="sync config is unreadable or its scopes are invalid"
+          elif [ -z "$kinds" ]; then
+            items=""
+          elif [ "$scoped" = 1 ]; then
+            filesf=$(mktemp)
+            if gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_num/files" --paginate \
+                 --jq '.[] | .filename' > "$filesf"; then
+              items=$(pysync items "$filesf")
+            else
+              undetermined="could not list the changed files of #$pr_num"
+            fi
+          else
+            items=$kinds
+          fi
+
+          tags=$(git ls-remote origin "refs/tags/sync/*/$branch" "refs/tags/sync/*/$branch^{}")
+          bad=""
+          for k in $items; do
+            got=$(printf '%s\n' "$tags" | awk -v r="refs/tags/sync/$k/$branch" '$2==r || $2==r"^{}" {s=$1} END{print s}')
+            if [ "$got" != "$sha" ]; then bad="$bad $k"; fi
+          done
+
+          if [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "closed" ]; then
+            [ "$MERGED" = "true" ] || { echo "closed without merge; tags kept"; exit 0; }
+            if [ -n "$undetermined" ]; then
+              echo "::warning::$undetermined; missing-tag report skipped"
+            elif [ -n "$items" ] && [ -n "$bad" ]; then
+              list=""
+              for k in $bad; do list="$list\`sync/$k/$branch\` "; done
+              ibody="PR #$PR_NUMBER 이 선언된 sync 태그 없이 머지됐다(머지된 head \`${sha:0:7}\`).
+
+          빠진 태그: $list
+
+          할 일: 이 변경분에 대해 빠진 단계(simplify·test-map·handbook)를 실행하고, 결과를 후속 PR 로 올린다. 그 PR 은 \`/st:ship-sync\` 로 마무리한다.
+
+          (sync/tags 워크플로가 자동 생성)"
+              # The follow-up issue is a side effect: its failure must not stop the comment or the tag cleanup.
+              # First try with the author assigned (fails quietly for e.g. bot authors), then without, keeping stderr.
+              issue=$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" \
+                -f title="chore: complete missing sync steps for #$PR_NUMBER" -f body="$ibody" \
+                -f "assignees[]=$PR_AUTHOR" --jq .number 2>/dev/null) || \
+              issue=$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" \
+                -f title="chore: complete missing sync steps for #$PR_NUMBER" -f body="$ibody" --jq .number) || {
+                echo "::warning::follow-up issue for #$PR_NUMBER could not be created (see the error above)"
+                issue=""
+              }
+              if [ -n "$issue" ]; then
+                followup="후속 작업: #$issue (자동 생성, 작성자에게 할당)."
+              else
+                followup="후속 이슈 자동 생성에 실패했다(워크플로 로그 참고) — 이슈를 직접 만들 것."
+              fi
+              body="⚠️ **sync 누락으로 머지됨** — @$PR_AUTHOR 머지된 head(\`${sha:0:7}\`)에 선언된 sync 태그가 없었다: $list
+          $followup 후속 PR 은 \`/st:ship-sync\` 로 마무리할 것. (sync/tags 워크플로)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" >/dev/null || \
+                echo "::warning::could not comment on #$PR_NUMBER"
+              echo "post-merge: missing$bad — issue #${issue:-none}, commented on #$PR_NUMBER"
+            fi
+            refs=$(branch_refs "$branch")
+            for r in $refs; do git push origin ":$r"; done
+            echo "deleted: ${refs:-none}"
+            exit 0
+          fi
+
+          if [ -n "$undetermined" ]; then echo "$undetermined; no status written"; exit 0; fi
+          [ -n "$items" ] || { echo "no sync tags required for this PR; skipping"; exit 0; }
+
+          if [ -z "$bad" ]; then
+            state=success; desc="sync tags at head: $items"
+          else
+            state=failure; desc="missing or stale:$bad — run /st:ship-sync"
+          fi
+          echo "$branch@${sha:0:7}: $state ($desc)"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" \
+            -f state="$state" -f context="sync/tags" -f description="${desc:0:139}" >/dev/null
