@@ -619,6 +619,7 @@ async function switchSession($, sessionId) {
   bandCarriesOver = false;
   if (isBandOn) await stopBand($);
   snapshot.sessionId = sessionId;
+  snapshot.effort = void 0;
   paneView = "dashboard";
   const [usage, model] = await Promise.allSettled([$.session.usage(), $.session.model()]);
   if (usage.status === "fulfilled") applyUsage(usage.value);

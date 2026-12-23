@@ -274,6 +274,8 @@ async function switchSession($: EngineInterface, sessionId: string) {
   bandCarriesOver = false
   if (isBandOn) await stopBand($)
   snapshot.sessionId = sessionId
+  // Unknown again until the new session's first turn.step; the renderer falls back to settings.
+  snapshot.effort = undefined
   // The view is session-scoped: the new session starts on the dashboard (the ticker follows).
   paneView = 'dashboard'
   // A failed read keeps the last value; the band must still be re-applied under the new id.

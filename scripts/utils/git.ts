@@ -11,12 +11,13 @@ import { join } from 'path';
 /**
  * Run git command asynchronously with timeout
  */
-export function execGit(args: string[], cwd: string, timeout: number): Promise<string> {
+export function execGit(args: string[], cwd: string, timeout: number, maxBuffer?: number): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile('git', ['--no-optional-locks', ...args], {
       cwd,
       encoding: 'utf-8',
       timeout,
+      maxBuffer,
     }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
@@ -26,6 +27,9 @@ export function execGit(args: string[], cwd: string, timeout: number): Promise<s
 
 /** Files read at once while counting untracked lines. */
 const COUNT_CONCURRENCY = 16;
+
+/** File list cap: a forgotten node_modules outgrows execFile's 1 MiB default. */
+const LIST_MAX_BYTES = 64 * 1024 * 1024;
 
 /** Git's own heuristic: a NUL byte in the first 8000 bytes means the file is binary. */
 const BINARY_SNIFF_BYTES = 8000;
@@ -61,7 +65,7 @@ export async function countUntrackedLines(cwd: string, timeout: number): Promise
   const signal = AbortSignal.timeout(timeout);
   let files: string[];
   try {
-    const out = await execGit(['ls-files', '--others', '--exclude-standard', '-z'], cwd, timeout);
+    const out = await execGit(['ls-files', '--others', '--exclude-standard', '-z'], cwd, timeout, LIST_MAX_BYTES);
     files = out.split('\0').filter(Boolean);
   } catch {
     return 0;

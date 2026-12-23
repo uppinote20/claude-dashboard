@@ -1651,12 +1651,13 @@ import { basename, relative } from "path";
 import { execFile as execFile3 } from "child_process";
 import { createReadStream } from "fs";
 import { join as join4 } from "path";
-function execGit(args, cwd, timeout) {
+function execGit(args, cwd, timeout, maxBuffer) {
   return new Promise((resolve, reject) => {
     execFile3("git", ["--no-optional-locks", ...args], {
       cwd,
       encoding: "utf-8",
-      timeout
+      timeout,
+      maxBuffer
     }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
@@ -1664,6 +1665,7 @@ function execGit(args, cwd, timeout) {
   });
 }
 var COUNT_CONCURRENCY = 16;
+var LIST_MAX_BYTES = 64 * 1024 * 1024;
 var BINARY_SNIFF_BYTES = 8e3;
 var NEWLINE = 10;
 async function countTextLines(file, signal) {
@@ -1686,7 +1688,7 @@ async function countUntrackedLines(cwd, timeout) {
   const signal = AbortSignal.timeout(timeout);
   let files;
   try {
-    const out = await execGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, timeout);
+    const out = await execGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, timeout, LIST_MAX_BYTES);
     files = out.split("\0").filter(Boolean);
   } catch {
     return 0;

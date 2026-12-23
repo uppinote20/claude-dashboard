@@ -46,6 +46,12 @@ describe('countUntrackedLines', () => {
     expect(await countUntrackedLines(repo, 5000)).toBe(1);
   });
 
+  it('counts when the file list outgrows the default 1 MiB exec buffer', async () => {
+    const pad = 'n'.repeat(230);
+    for (let i = 0; i < 4_700; i++) write(`${pad}-${i}`, '1\n');
+    expect(await countUntrackedLines(repo, 15_000)).toBe(4_700);
+  }, 30_000);
+
   it('returns 0 outside a repository', async () => {
     expect(await countUntrackedLines(path.join(repo, 'missing'), 5000)).toBe(0);
   });
