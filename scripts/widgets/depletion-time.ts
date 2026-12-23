@@ -1,5 +1,9 @@
 /**
- * Depletion time widget - estimates time until rate limit is reached
+ * Depletion time widget - when a rate limit runs out at the current pace
+ *
+ * Shown only while a window is on course to run out before it resets, i.e. while `pace`
+ * shows it ahead of an even spend. The window that runs out first wins:
+ *   ⏳ ~40m to 5h
  * @handbook 3.3-widget-data-sources
  * @tested scripts/__tests__/widgets.test.ts
  */
@@ -8,56 +12,39 @@ import type { Widget } from './base.js';
 import type { WidgetContext, DepletionTimeData } from '../types.js';
 import { colorize, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
-import { formatDuration } from '../utils/formatters.js';
-import { getSessionElapsedMinutes } from '../utils/session.js';
+import { formatTimeRemaining } from '../utils/formatters.js';
+import { getWindowUsage } from '../utils/limit-window.js';
 
 /**
- * Maximum time to display depletion estimate (24 hours in minutes).
- * Beyond this, estimates become unreliable due to rate limit window resets.
+ * Elapsed share of a window (percent) below which its rate is too noisy to extrapolate:
+ * 15 minutes of the 5h window, about 8 hours of the 7d one.
  */
-const MAX_DISPLAY_MINUTES = 24 * 60;
-
-/**
- * Minimum utilization rate threshold (0.01% per minute).
- * Below this rate, estimated depletion time becomes extremely long (>160 hours)
- * and is not useful to display.
- */
-const MIN_UTILIZATION_RATE = 0.01;
+const MIN_ELAPSED_PERCENT = 5;
 
 export const depletionTimeWidget: Widget<DepletionTimeData> = {
   id: 'depletionTime',
   name: 'Depletion Time',
 
   async getData(ctx: WidgetContext): Promise<DepletionTimeData | null> {
-    const utilization = ctx.rateLimits?.five_hour?.utilization;
-    if (!utilization || utilization < 1) return null;
+    const now = Date.now();
+    const windows = getWindowUsage(ctx, now);
+    // Already out: nothing left to predict, and the limit widgets show the 100%
+    if (windows.some((w) => w.utilization >= 100)) return null;
 
-    const elapsedMinutes = await getSessionElapsedMinutes(ctx, 0);
-    if (elapsedMinutes === null || elapsedMinutes === 0) return null;
-
-    // APPROXIMATION: Assumes all current utilization came from this session.
-    // This may be inaccurate if:
-    // - Session started with pre-existing usage from previous 5 hours
-    // - Multiple concurrent sessions are running
-    // The estimate improves as session runs longer.
-    const utilizationPerMinute = utilization / elapsedMinutes;
-    if (utilizationPerMinute < MIN_UTILIZATION_RATE) return null;
-
-    const minutesToLimit = (100 - utilization) / utilizationPerMinute;
-
-    // Guard against invalid values
-    if (!Number.isFinite(minutesToLimit) || minutesToLimit < 0) return null;
-    if (minutesToLimit > MAX_DISPLAY_MINUTES) return null;
-
-    return {
-      minutesToLimit: Math.round(minutesToLimit),
-      limitType: '5h',
-    };
+    const estimates = windows
+      .filter((w) => w.elapsedPercent >= MIN_ELAPSED_PERCENT && w.delta > 0)
+      .map((w) => ({
+        limitType: w.label,
+        // At the window's average rate so far
+        depletesAt: now + (w.elapsedMs * (100 - w.utilization)) / w.utilization,
+      }))
+      .sort((a, b) => a.depletesAt - b.depletesAt);
+    return estimates[0] ?? null;
   },
 
   render(data: DepletionTimeData, ctx: WidgetContext): string {
     const { translations: t } = ctx;
-    const duration = formatDuration(data.minutesToLimit * 60 * 1000, t.time);
-    return colorize(`${ICON.hourglass} ~${duration} ${t.widgets.toLimit} ${data.limitType}`, getTheme().warning);
+    const timeLeft = formatTimeRemaining(new Date(data.depletesAt), t);
+    return colorize(`${ICON.hourglass} ~${timeLeft} ${t.widgets.toLimit} ${data.limitType}`, getTheme().warning);
   },
 };

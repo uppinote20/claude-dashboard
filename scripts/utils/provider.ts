@@ -59,6 +59,14 @@ export function hasNoSubscriptionQuota(stdin: StdinInput): boolean {
 }
 
 /**
+ * Check if the 5h/7d limits do not apply to this session: z.ai uses a different quota system,
+ * and API key, cloud provider and gateway sessions have no subscription window
+ */
+export function shouldHideAnthropicLimits(stdin: StdinInput): boolean {
+  return isZaiProvider() || hasNoSubscriptionQuota(stdin);
+}
+
+/**
  * Get the z.ai API base URL from ANTHROPIC_BASE_URL
  * Extracts the origin (scheme + host) for quota API calls
  */

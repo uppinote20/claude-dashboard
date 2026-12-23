@@ -182,6 +182,7 @@ export type WidgetId =
   | 'todoProgress'
   | 'burnRate'
   | 'depletionTime'
+  | 'pace'
   | 'cacheHit'
   | 'promptCache'
   | 'promptCacheState'
@@ -327,6 +328,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   O: 'todoProgress',
   B: 'burnRate',
   E: 'depletionTime',
+  r: 'pace',
   H: 'cacheHit',
   c: 'promptCache',
   w: 'promptCacheState',
@@ -431,6 +433,7 @@ export interface Translations {
     tokenSpeedLast: string;
     cacheMiss: string;
     toLimit: string;
+    pace: string;
     forecast: string;
     budget: string;
     performance: string;
@@ -567,6 +570,14 @@ export interface SpendLimitData extends RateLimitData {
   amount?: { usedUsd: number; limitUsd: number };
 }
 
+/** The rate limit windows whose length is known, as labelled in `labels` */
+export type LimitWindowLabel = '5h' | '7d';
+
+export interface PaceData {
+  /** `delta`: percentage points ahead (+) or behind (-) an even spend */
+  windows: Array<{ label: LimitWindowLabel; delta: number }>;
+}
+
 export interface ProjectInfoData {
   dirName: string;
   gitBranch?: string;
@@ -638,15 +649,13 @@ export interface BurnRateData {
 }
 
 /**
- * Depletion time data - estimated time until rate limit is reached
- * @invariant minutesToLimit >= 0 (enforced in widget)
- * @invariant Calculation assumes all current utilization is from this session (approximation)
+ * Depletion time data - when the first rate limit runs out at the current pace
  */
 export interface DepletionTimeData {
-  /** Estimated minutes until rate limit is reached. Always >= 0. */
-  minutesToLimit: number;
+  /** Epoch ms */
+  depletesAt: number;
   /** Which rate limit will be hit first */
-  limitType: '5h' | '7d';
+  limitType: LimitWindowLabel;
 }
 
 /**
@@ -998,6 +1007,7 @@ export type WidgetData =
   | CostData
   | RateLimitData
   | SpendLimitData
+  | PaceData
   | ProjectInfoData
   | ConfigCountsData
   | SessionDurationData

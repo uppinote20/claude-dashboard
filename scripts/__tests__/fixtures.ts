@@ -4,7 +4,9 @@
  * @handbook 8.2-test-data-pattern
  */
 
+import { vi } from 'vitest';
 import type { Translations, Config, StdinInput } from '../types.js';
+import { PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
 
 export const MOCK_TRANSLATIONS: Translations = {
   model: { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' },
@@ -26,6 +28,7 @@ export const MOCK_TRANSLATIONS: Translations = {
     burnRate: 'Rate',
     cache: 'Cache',
     toLimit: 'to',
+    pace: 'Pace',
     forecast: 'Forecast',
     budget: 'Budget',
     performance: 'Perf',
@@ -100,3 +103,17 @@ export const MOCK_STDIN: StdinInput = {
   cost: { total_cost_usd: 0.75 },
   session_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
 };
+
+/** Fixed clock for tests that place rate limit windows in time. */
+export const NOW = Date.parse('2026-12-23T12:00:00Z');
+
+/** A usage window that resets `hoursToReset` hours after NOW. */
+export const limitAt = (utilization: number, hoursToReset: number) => ({
+  utilization,
+  resets_at: new Date(NOW + hoursToReset * 3_600_000).toISOString(),
+});
+
+/** Keep a contributor's own provider and auth out of tests; undo with vi.unstubAllEnvs(). */
+export function stubSubscriptionEnv(): void {
+  for (const name of ['ANTHROPIC_BASE_URL', ...PER_REQUEST_AUTH_ENV]) vi.stubEnv(name, '');
+}

@@ -13,8 +13,7 @@ import {
 } from '../widgets/rate-limit.js';
 import type { WidgetContext, UsageLimits, Config, StdinInput } from '../types.js';
 import { ICON } from '../utils/emoji.js';
-import { PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
-import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN } from './fixtures.js';
+import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN, stubSubscriptionEnv } from './fixtures.js';
 
 // Helper to create widget context
 function createContext(rateLimits: UsageLimits | null | undefined, config?: Partial<Config>): WidgetContext {
@@ -28,11 +27,7 @@ function createContext(rateLimits: UsageLimits | null | undefined, config?: Part
 
 describe('rate-limit widgets', () => {
   // A contributor's own per-request auth would turn the ⚠️ cases into hidden ones
-  beforeEach(() => {
-    for (const name of PER_REQUEST_AUTH_ENV) {
-      vi.stubEnv(name, '');
-    }
-  });
+  beforeEach(stubSubscriptionEnv);
   afterEach(() => vi.unstubAllEnvs());
 
   describe('rateLimit5hWidget', () => {

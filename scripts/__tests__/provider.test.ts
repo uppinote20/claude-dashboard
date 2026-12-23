@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { hasNoSubscriptionQuota, PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
 import type { StdinInput } from '../types.js';
-import { MOCK_STDIN } from './fixtures.js';
+import { MOCK_STDIN, stubSubscriptionEnv } from './fixtures.js';
 
 describe('provider', () => {
   const originalEnv = process.env.ANTHROPIC_BASE_URL;
@@ -83,8 +83,7 @@ describe('provider', () => {
     const stdin = (rate_limits?: StdinInput['rate_limits']) => ({ ...MOCK_STDIN, rate_limits });
     const window = { used_percentage: 10, resets_at: 1 };
 
-    // Keep a contributor's own auth out of these tests
-    beforeEach(() => PER_REQUEST_AUTH_ENV.forEach((name) => vi.stubEnv(name, '')));
+    beforeEach(stubSubscriptionEnv);
     afterEach(() => vi.unstubAllEnvs());
 
     it('is false for a subscription session before its first response', () => {

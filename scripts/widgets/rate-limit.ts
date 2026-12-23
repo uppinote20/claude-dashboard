@@ -13,7 +13,7 @@ import type { Config, WidgetContext, RateLimitData, SpendLimitData, UsageLimits 
 import { getColorForPercent, colorize, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
 import { formatCost, formatTimeRemaining } from '../utils/formatters.js';
-import { hasNoSubscriptionQuota, isZaiProvider } from '../utils/provider.js';
+import { shouldHideAnthropicLimits } from '../utils/provider.js';
 
 type LabelKey = '5h' | '7d_all' | '7d_sonnet' | '7d_fable' | 'spend';
 type LimitKey = keyof UsageLimits;
@@ -42,14 +42,6 @@ function getLimitData(limits: UsageLimits | null | undefined, key: LimitKey): Ra
 }
 
 /**
- * Check if the 5h/7d limits do not apply to this session: z.ai uses a different quota system,
- * and API key, cloud provider and gateway sessions have no subscription window
- */
-function shouldHideAnthropicLimits(ctx: WidgetContext): boolean {
-  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
-}
-
-/**
  * Check if the plan has model-scoped weekly limits (only available from the OAuth API, not stdin)
  */
 export function hasScopedWeeklyLimits(plan: Config['plan']): boolean {
@@ -64,7 +56,7 @@ export const rateLimit5hWidget: Widget<RateLimitData> = {
   name: '5h Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     const { rateLimits } = ctx;
     // Show warning if API failed (only in this widget to avoid duplicates)
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
@@ -87,7 +79,7 @@ export const rateLimit7dWidget: Widget<RateLimitData> = {
   name: '7d Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day');
   },
 
@@ -110,7 +102,7 @@ export const rateLimit7dSonnetWidget: Widget<RateLimitData> = {
   name: '7d Sonnet Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_sonnet');
   },
@@ -132,7 +124,7 @@ export const rateLimit7dFableWidget: Widget<RateLimitData> = {
   name: '7d Fable Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_fable');
   },

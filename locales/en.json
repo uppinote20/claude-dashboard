@@ -40,6 +40,7 @@
     "tokenSpeedLast": "last",
     "cacheMiss": "miss",
     "toLimit": "to",
+    "pace": "Pace",
     "forecast": "Forecast",
     "budget": "Budget",
     "performance": "Perf",
