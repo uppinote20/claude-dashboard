@@ -1,5 +1,7 @@
 # claude-dashboard
 
+English | [简体中文](README.zh-CN.md)
+
 ![License](https://img.shields.io/github/license/uppinote20/claude-dashboard)
 ![Stars](https://img.shields.io/github/stars/uppinote20/claude-dashboard)
 
