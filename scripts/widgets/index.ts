@@ -34,6 +34,7 @@ import { agentStatusWidget } from './agent-status.js';
 import { todoProgressWidget } from './todo-progress.js';
 import { burnRateWidget } from './burn-rate.js';
 import { depletionTimeWidget } from './depletion-time.js';
+import { paceWidget } from './pace.js';
 import { cacheHitWidget } from './cache-hit.js';
 import {
   promptCacheWidget,
@@ -88,6 +89,7 @@ const widgetRegistry = new Map<WidgetId, Widget>([
   ['todoProgress', todoProgressWidget],
   ['burnRate', burnRateWidget],
   ['depletionTime', depletionTimeWidget],
+  ['pace', paceWidget],
   ['cacheHit', cacheHitWidget],
   ['promptCache', promptCacheWidget],
   ['promptCacheState', promptCacheStateWidget],

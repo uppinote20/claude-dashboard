@@ -98,9 +98,9 @@ import * as antigravityClient from '../utils/antigravity-client.js';
 import * as sessionUtils from '../utils/session.js';
 import * as budgetUtils from '../utils/budget.js';
 import * as transcriptParser from '../utils/transcript-parser.js';
-import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config } from '../types.js';
+import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config, UsageLimits } from '../types.js';
 import { PRESET_CHAR_MAP } from '../types.js';
-import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN } from './fixtures.js';
+import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN, NOW, limitAt, stubSubscriptionEnv } from './fixtures.js';
 import { clearClaudeSettingsCacheForTest } from '../utils/claude-settings.js';
 
 // Mock version module for codex-client
@@ -1436,33 +1436,58 @@ describe('widgets', () => {
       expect(data).toBeNull();
     });
 
-    it('should return null when utilization is 0', async () => {
-      const ctx = createContext();
-      ctx.rateLimits = {
-        five_hour: { utilization: 0, resets_at: null },
-        seven_day: null,
-        seven_day_sonnet: null,
+    describe('with a fixed clock', () => {
+      const render = async (five_hour: UsageLimits['five_hour'], seven_day: UsageLimits['seven_day'] = null) => {
+        const ctx = createContext();
+        ctx.rateLimits = { five_hour, seven_day, seven_day_sonnet: null };
+        const data = await depletionTimeWidget.getData(ctx);
+        return data && depletionTimeWidget.render(data, ctx);
       };
-      const data = await depletionTimeWidget.getData(ctx);
-      expect(data).toBeNull();
-    });
 
-    it('should render depletion time estimate', () => {
-      const ctx = createContext();
-      const data = { minutesToLimit: 120, limitType: '5h' as const };
-      const result = depletionTimeWidget.render(data, ctx);
+      beforeEach(() => {
+        vi.useFakeTimers({ now: NOW });
+        stubSubscriptionEnv();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+      });
 
-      expect(result).toContain(ICON.hourglass);
-      expect(result).toContain('2h');
-      expect(result).toContain('5h');
-    });
+      it('extrapolates from the average rate over the window', async () => {
+        // 60% in the first hour: the other 40% lasts 40 minutes
+        const result = await render(limitAt(60, 4));
+        expect(result).toContain(ICON.hourglass);
+        expect(result).toContain('~40m to 5h');
+      });
 
-    it('should format short depletion times', () => {
-      const ctx = createContext();
-      const data = { minutesToLimit: 45, limitType: '5h' as const };
-      const result = depletionTimeWidget.render(data, ctx);
+      it('hides while usage lasts until the reset', async () => {
+        expect(await render(limitAt(60, 1))).toBeNull();
+        expect(await render(limitAt(20, 4))).toBeNull();
+        expect(await render(limitAt(0, 4))).toBeNull();
+      });
 
-      expect(result).toContain('45m');
+      it('shows whichever limit runs out first, with days for the weekly one', async () => {
+        // 5h: 50% in 2h, so 2h more; 7d: 80% in 3.5 days, so 21h more
+        expect(await render(limitAt(50, 3), limitAt(80, 84))).toContain('~2h0m to 5h');
+        expect(await render(limitAt(10, 3), limitAt(80, 84))).toContain('~21h0m to 7d');
+        expect(await render(null, limitAt(40, 120))).toContain('~3d0h to 7d');
+      });
+
+      it('hides early in a window, where the rate is noise', async () => {
+        expect(await render(limitAt(10, 4.8))).toBeNull();
+        expect(await render(limitAt(10, 4.7))).not.toBeNull();
+      });
+
+      it('hides once a limit has run out', async () => {
+        expect(await render(limitAt(100, 2))).toBeNull();
+        expect(await render(limitAt(60, 4), limitAt(100, 50))).toBeNull();
+      });
+
+      it('hides without a reset time or a subscription quota', async () => {
+        expect(await render({ utilization: 60, resets_at: null })).toBeNull();
+        vi.stubEnv('ANTHROPIC_API_KEY', 'test');
+        expect(await render(limitAt(60, 4))).toBeNull();
+      });
     });
   });
 

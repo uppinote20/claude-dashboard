@@ -43,6 +43,7 @@ var PRESET_CHAR_MAP = {
   O: "todoProgress",
   B: "burnRate",
   E: "depletionTime",
+  r: "pace",
   H: "cacheHit",
   c: "promptCache",
   w: "promptCacheState",
@@ -934,6 +935,7 @@ var en_default = {
     tokenSpeedLast: "last",
     cacheMiss: "miss",
     toLimit: "to",
+    pace: "Pace",
     forecast: "Forecast",
     budget: "Budget",
     performance: "Perf",
@@ -1045,6 +1047,7 @@ var ko_default = {
     tokenSpeedLast: "\uCD5C\uADFC",
     cacheMiss: "miss",
     toLimit: "\uD6C4",
+    pace: "\uD398\uC774\uC2A4",
     forecast: "\uC608\uCE21",
     budget: "\uC608\uC0B0",
     performance: "\uC131\uB2A5",
@@ -1310,6 +1313,9 @@ function hasNoSubscriptionQuota(stdin) {
   if (limits?.five_hour || limits?.seven_day) return false;
   return Boolean(limits?.spend_limit) || PER_REQUEST_AUTH_ENV.some((name) => isSet(process.env[name]));
 }
+function shouldHideAnthropicLimits(stdin) {
+  return isZaiProvider() || hasNoSubscriptionQuota(stdin);
+}
 function getZaiApiBaseUrl() {
   const baseUrl = process.env.ANTHROPIC_BASE_URL;
   if (!baseUrl) {
@@ -1569,9 +1575,6 @@ function getLimitData(limits, key) {
     resetsAt: limit.resets_at
   };
 }
-function shouldHideAnthropicLimits(ctx) {
-  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
-}
 function hasScopedWeeklyLimits(plan) {
   return plan !== "pro";
 }
@@ -1579,7 +1582,7 @@ var rateLimit5hWidget = {
   id: "rateLimit5h",
   name: "5h Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     const { rateLimits } = ctx;
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
       return { utilization: 0, resetsAt: null, isError: true };
@@ -1594,7 +1597,7 @@ var rateLimit7dWidget = {
   id: "rateLimit7d",
   name: "7d Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     return getLimitData(ctx.rateLimits, "seven_day");
   },
   render(data, ctx) {
@@ -1605,7 +1608,7 @@ var rateLimit7dSonnetWidget = {
   id: "rateLimit7dSonnet",
   name: "7d Sonnet Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_sonnet");
   },
@@ -1617,7 +1620,7 @@ var rateLimit7dFableWidget = {
   id: "rateLimit7dFable",
   name: "7d Fable Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits(ctx)) return null;
+    if (shouldHideAnthropicLimits(ctx.stdin)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_fable");
   },
@@ -2787,31 +2790,67 @@ var burnRateWidget = {
   }
 };
 
+// scripts/utils/limit-window.ts
+var HOUR_MS = 36e5;
+var WINDOWS = [
+  { key: "five_hour", label: "5h", lengthMs: 5 * HOUR_MS },
+  { key: "seven_day", label: "7d", lengthMs: 7 * 24 * HOUR_MS }
+];
+function getWindowUsage(ctx, now) {
+  if (shouldHideAnthropicLimits(ctx.stdin)) return [];
+  return WINDOWS.flatMap(({ key, label, lengthMs }) => {
+    const limit = ctx.rateLimits?.[key];
+    if (!limit?.resets_at) return [];
+    const remainingMs = Date.parse(limit.resets_at) - now;
+    if (!(remainingMs > 0)) return [];
+    const { utilization } = limit;
+    const elapsedMs = Math.max(0, lengthMs - remainingMs);
+    const elapsedPercent = elapsedMs / lengthMs * 100;
+    return [{ label, utilization, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
+  });
+}
+
 // scripts/widgets/depletion-time.ts
-var MAX_DISPLAY_MINUTES = 24 * 60;
-var MIN_UTILIZATION_RATE = 0.01;
+var MIN_ELAPSED_PERCENT = 5;
 var depletionTimeWidget = {
   id: "depletionTime",
   name: "Depletion Time",
   async getData(ctx) {
-    const utilization = ctx.rateLimits?.five_hour?.utilization;
-    if (!utilization || utilization < 1) return null;
-    const elapsedMinutes = await getSessionElapsedMinutes(ctx, 0);
-    if (elapsedMinutes === null || elapsedMinutes === 0) return null;
-    const utilizationPerMinute = utilization / elapsedMinutes;
-    if (utilizationPerMinute < MIN_UTILIZATION_RATE) return null;
-    const minutesToLimit = (100 - utilization) / utilizationPerMinute;
-    if (!Number.isFinite(minutesToLimit) || minutesToLimit < 0) return null;
-    if (minutesToLimit > MAX_DISPLAY_MINUTES) return null;
-    return {
-      minutesToLimit: Math.round(minutesToLimit),
-      limitType: "5h"
-    };
+    const now = Date.now();
+    const windows = getWindowUsage(ctx, now);
+    if (windows.some((w) => w.utilization >= 100)) return null;
+    const estimates = windows.filter((w) => w.elapsedPercent >= MIN_ELAPSED_PERCENT && w.delta > 0).map((w) => ({
+      limitType: w.label,
+      // At the window's average rate so far
+      depletesAt: now + w.elapsedMs * (100 - w.utilization) / w.utilization
+    })).sort((a, b) => a.depletesAt - b.depletesAt);
+    return estimates[0] ?? null;
   },
   render(data, ctx) {
     const { translations: t } = ctx;
-    const duration = formatDuration(data.minutesToLimit * 60 * 1e3, t.time);
-    return colorize(`${ICON.hourglass} ~${duration} ${t.widgets.toLimit} ${data.limitType}`, getTheme().warning);
+    const timeLeft = formatTimeRemaining(new Date(data.depletesAt), t);
+    return colorize(`${ICON.hourglass} ~${timeLeft} ${t.widgets.toLimit} ${data.limitType}`, getTheme().warning);
+  }
+};
+
+// scripts/widgets/pace.ts
+var DANGER_DELTA = 10;
+function renderDelta(delta) {
+  const theme = getTheme();
+  if (delta <= 0) return colorize(delta === 0 ? "\xB10%" : `\u21E3${-delta}%`, theme.safe);
+  return colorize(`\u21E1${delta}%`, delta >= DANGER_DELTA ? theme.danger : theme.warning);
+}
+var paceWidget = {
+  id: "pace",
+  name: "Pace",
+  async getData(ctx) {
+    const windows = getWindowUsage(ctx, Date.now());
+    return windows.length > 0 ? { windows } : null;
+  },
+  render(data, ctx) {
+    const { translations: t } = ctx;
+    const parts = data.windows.map(({ label, delta }) => `${t.labels[label]} ${renderDelta(delta)}`);
+    return `${t.widgets.pace}: ${parts.join(" ")}`;
   }
 };
 
@@ -5168,6 +5207,7 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["todoProgress", todoProgressWidget],
   ["burnRate", burnRateWidget],
   ["depletionTime", depletionTimeWidget],
+  ["pace", paceWidget],
   ["cacheHit", cacheHitWidget],
   ["promptCache", promptCacheWidget],
   ["promptCacheState", promptCacheStateWidget],
