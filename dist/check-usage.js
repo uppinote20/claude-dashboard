@@ -2137,6 +2137,7 @@ var en_default = {
     "7d_all": "7d",
     "7d_sonnet": "7d-S",
     "7d_fable": "7d-F",
+    spend: "Spend",
     codex: "Codex",
     "1m": "1m"
   },
@@ -2195,6 +2196,7 @@ var en_default = {
     emptyAgents: "No subagents in this session",
     emptyFiles: "No files written yet",
     emptyTodos: "No todo list yet",
+    emptyTodosHint: "Newer models need CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
     emptyErrors: "No failed tools",
     emptyBackground: "No background jobs",
     noTranscript: "Transcript not available yet",
@@ -2246,6 +2248,7 @@ var ko_default = {
     "7d_all": "7\uC77C",
     "7d_sonnet": "7\uC77C-S",
     "7d_fable": "7\uC77C-F",
+    spend: "\uC9C0\uCD9C",
     codex: "Codex",
     "1m": "1\uAC1C\uC6D4"
   },
@@ -2304,6 +2307,7 @@ var ko_default = {
     emptyAgents: "\uC774 \uC138\uC158\uC5D0 \uC11C\uBE0C\uC5D0\uC774\uC804\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyFiles: "\uC544\uC9C1 \uC218\uC815\uD55C \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyTodos: "\uC544\uC9C1 \uD560 \uC77C \uBAA9\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
+    emptyTodosHint: "\uCD5C\uC2E0 \uBAA8\uB378\uC740 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 \uD544\uC694",
     emptyErrors: "\uC2E4\uD328\uD55C \uB3C4\uAD6C\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyBackground: "\uBC31\uADF8\uB77C\uC6B4\uB4DC \uC791\uC5C5\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     noTranscript: "\uC544\uC9C1 transcript\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",

@@ -10,7 +10,8 @@
  * Data sources, in order: the live `effort.level` / `fast_mode` fields on stdin
  * (Claude Code ≥ 2.1.25x — reflect mid-session `/effort`, `--effort`, session-only
  * picks, and the default-effort hold on Fable 5 / Opus 4.8), then settings.json
- * for older Claude Code versions that don't send them.
+ * for older Claude Code versions that don't send them and for mod renders before the
+ * session's first request (the mod reads effort from `turn.step`).
  * @handbook 3.3-widget-data-sources
  * @tested scripts/__tests__/widgets.test.ts
  * @tested scripts/__tests__/model-settings.test.ts
@@ -50,23 +51,31 @@ interface ModelSettings {
   fastMode: boolean;
 }
 
+/** First version of each family that starts at medium effort instead of high. */
+const MEDIUM_DEFAULT_SINCE: Record<string, readonly [number, number]> = {
+  Fable: [5, 2],
+  Opus: [5, 5],
+  Sonnet: [5, 5],
+  Haiku: [5, 5],
+};
+
+function startsAtMedium(modelId: string): boolean {
+  const { family, version } = parseModelName(modelId);
+  const since = MEDIUM_DEFAULT_SINCE[family];
+  if (!since || !version) return false;
+  const [major, minor = 0] = version.split('.').map(Number);
+  return major > since[0] || (major === since[0] && minor >= since[1]);
+}
+
 /**
- * Fallback effort used only when the user has never set one — no per-model
- * `modelSettings[<id>].effortLevel` or top-level `effortLevel` in settings.json
- * and no `CLAUDE_CODE_EFFORT_LEVEL` override. Claude Code's
- * unset default is 'high' for every model the `/model` picker exposes (Opus 4.8,
- * Sonnet 5, Fable 5; Haiku has no effort tier, so render() hides its badge), so
- * this returns 'high'.
- *
- * When the user picks any tier from `/effort` (low/medium/high/xhigh/max), that
- * value is read from settings.json/env upstream in getModelSettings() and this
- * fallback is never consulted.
- *
- * `_modelId` is intentionally unused today, kept as the seam for restoring
- * per-model defaults if some future model's unset default diverges from 'high'.
+ * Claude Code's own default effort per model, used only when neither stdin, the
+ * `CLAUDE_CODE_EFFORT_LEVEL` override nor settings.json names a level.
+ * Source: "Adjust effort level" in code.claude.com/docs/en/model-config.
  */
-export function getDefaultEffort(_modelId: string): EffortLevel {
-  return 'high';
+export function getDefaultEffort(modelId: string): EffortLevel {
+  if (startsAtMedium(modelId)) return 'medium';
+  const { family, version } = parseModelName(modelId);
+  return family === 'Opus' && version === '4.7' ? 'xhigh' : 'high';
 }
 
 /** The validated `effortLevel` of one `modelSettings` entry, if it has one. */
@@ -81,7 +90,8 @@ function effortOf(perModel: unknown): EffortLevel | undefined {
  * `/effort` writes per-model values to `modelSettings[<model id>].effortLevel`
  * (the top-level `effortLevel` is the legacy global key and may hold a stale
  * value once per-model settings exist), so per-model wins, then top-level,
- * then the default. Within `modelSettings` an exact key wins over a
+ * then the default. Claude Code ignores the user file's top-level key on the models
+ * that start at medium, so it is skipped for them too. Within `modelSettings` an exact key wins over a
  * suffix-normalized match, mirroring Claude Code's own lookup order.
  */
 function resolveEffort(
@@ -101,7 +111,7 @@ function resolveEffort(
       if (candidate) return candidate;
     }
   }
-  return isEffortLevel(rawEffort) ? rawEffort : defaultEffort;
+  return isEffortLevel(rawEffort) && !startsAtMedium(modelId) ? rawEffort : defaultEffort;
 }
 
 async function getModelSettings(modelId: string): Promise<ModelSettings> {
