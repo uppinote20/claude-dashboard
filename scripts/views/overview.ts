@@ -24,6 +24,7 @@ const LIMIT_ROWS: Array<{ id: WidgetId; label: keyof Translations['labels'] }> =
   { id: 'rateLimit7d', label: '7d_all' },
   { id: 'rateLimit7dSonnet', label: '7d_sonnet' },
   { id: 'rateLimit7dFable', label: '7d_fable' },
+  { id: 'spendLimit', label: 'spend' },
 ];
 const OTHER_CLI_WIDGETS: WidgetId[] = ['codexUsage', 'geminiUsage', 'antigravityUsage', 'zaiUsage'];
 const COST_WIDGETS: WidgetId[] = ['cost', 'todayCost', 'forecast', 'budget'];

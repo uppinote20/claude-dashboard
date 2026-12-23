@@ -8,7 +8,7 @@ import type { Translations, Config, StdinInput } from '../types.js';
 
 export const MOCK_TRANSLATIONS: Translations = {
   model: { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' },
-  labels: { '5h': '5h', '7d': '7d', '7d_all': '7d', '7d_sonnet': '7d-S', '7d_fable': '7d-F', '1m': '1m' },
+  labels: { '5h': '5h', '7d': '7d', '7d_all': '7d', '7d_sonnet': '7d-S', '7d_fable': '7d-F', spend: 'Spend', '1m': '1m' },
   time: { days: 'd', hours: 'h', minutes: 'm', seconds: 's' },
   errors: { no_context: 'No context yet' },
   widgets: {
@@ -57,6 +57,7 @@ export const MOCK_TRANSLATIONS: Translations = {
     emptyAgents: 'No subagents in this session',
     emptyFiles: 'No files written yet',
     emptyTodos: 'No todo list yet',
+    emptyTodosHint: 'Newer models need CLAUDE_CODE_ENABLE_TODO_TOOLS=1',
     emptyErrors: 'No failed tools',
     emptyBackground: 'No background jobs',
     noTranscript: 'Transcript not available yet',

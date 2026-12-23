@@ -10,6 +10,7 @@
     "7d_all": "7d",
     "7d_sonnet": "7d-S",
     "7d_fable": "7d-F",
+    "spend": "Spend",
     "codex": "Codex",
     "1m": "1m"
   },
@@ -68,6 +69,7 @@
     "emptyAgents": "No subagents in this session",
     "emptyFiles": "No files written yet",
     "emptyTodos": "No todo list yet",
+    "emptyTodosHint": "Newer models need CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
     "emptyErrors": "No failed tools",
     "emptyBackground": "No background jobs",
     "noTranscript": "Transcript not available yet",

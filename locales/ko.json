@@ -10,6 +10,7 @@
     "7d_all": "7일",
     "7d_sonnet": "7일-S",
     "7d_fable": "7일-F",
+    "spend": "지출",
     "codex": "Codex",
     "1m": "1개월"
   },
@@ -68,6 +69,7 @@
     "emptyAgents": "이 세션에 서브에이전트가 없습니다",
     "emptyFiles": "아직 수정한 파일이 없습니다",
     "emptyTodos": "아직 할 일 목록이 없습니다",
+    "emptyTodosHint": "최신 모델은 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 필요",
     "emptyErrors": "실패한 도구가 없습니다",
     "emptyBackground": "백그라운드 작업이 없습니다",
     "noTranscript": "아직 transcript가 없습니다",

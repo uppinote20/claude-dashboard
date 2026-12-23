@@ -2,15 +2,16 @@
  * @handbook 8.1-test-structure
  * @covers scripts/widgets/rate-limit.ts
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   rateLimit5hWidget,
   rateLimit7dWidget,
   rateLimit7dSonnetWidget,
   rateLimit7dFableWidget,
+  spendLimitWidget,
   hasScopedWeeklyLimits,
 } from '../widgets/rate-limit.js';
-import type { WidgetContext, UsageLimits, Config } from '../types.js';
+import type { WidgetContext, UsageLimits, Config, StdinInput } from '../types.js';
 import { ICON } from '../utils/emoji.js';
 import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN } from './fixtures.js';
 
@@ -25,6 +26,14 @@ function createContext(rateLimits: UsageLimits | null | undefined, config?: Part
 }
 
 describe('rate-limit widgets', () => {
+  // A contributor's own per-request auth would turn the ⚠️ cases into hidden ones
+  beforeEach(() => {
+    for (const name of ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN']) {
+      vi.stubEnv(name, '');
+    }
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
   describe('rateLimit5hWidget', () => {
     it('should return error data when rateLimits is null (API failed)', async () => {
       const ctx = createContext(null);
@@ -32,6 +41,11 @@ describe('rate-limit widgets', () => {
 
       expect(data).not.toBeNull();
       expect(data?.isError).toBe(true);
+    });
+
+    it('should hide instead of warning when the session has no subscription quota', async () => {
+      vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
+      expect(await rateLimit5hWidget.getData(createContext(null))).toBeNull();
     });
 
     it('should render warning icon when API failed', () => {
@@ -210,6 +224,38 @@ describe('rate-limit widgets', () => {
 
       expect(result).toContain('7d-F');
       expect(result).toContain('45%');
+    });
+  });
+
+  describe('spendLimitWidget', () => {
+    const withLimit = (spend_limit: NonNullable<StdinInput['rate_limits']>['spend_limit']): WidgetContext => ({
+      ...createContext(null),
+      stdin: { ...MOCK_STDIN, rate_limits: { spend_limit } },
+    });
+    const resets_at = Math.floor(Date.now() / 1000) + 2 * 86_400 + 60;
+
+    it('should show percentage, dollars and reset time', async () => {
+      const ctx = withLimit({ used_percentage: 62.8, resets_at, used_usd: 314.12, limit_usd: 500, period: 'monthly' });
+      const data = await spendLimitWidget.getData(ctx);
+      const result = spendLimitWidget.render(data!, ctx);
+
+      expect(result).toContain('Spend: ');
+      expect(result).toContain('63%');
+      expect(result).toContain('$314.12/$500.00');
+      expect(result).toContain('(2d');
+    });
+
+    it('should work before the gateway reports dollars, and above 100%', async () => {
+      const ctx = withLimit({ used_percentage: 104, resets_at });
+      const data = await spendLimitWidget.getData(ctx);
+      const result = spendLimitWidget.render(data!, ctx);
+
+      expect(result).toContain('104%');
+      expect(result).not.toContain('$');
+    });
+
+    it('should hide without a spend limit', async () => {
+      expect(await spendLimitWidget.getData(createContext(null))).toBeNull();
     });
   });
 
