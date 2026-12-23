@@ -366,7 +366,7 @@ Before committing:
 6. Add translations to `locales/*.json` if needed
 7. Update `DISPLAY_PRESETS` if adding to default modes
 8. API-backed widget with its own file cache? Add the prefix to `CLEANABLE_PREFIXES` in `scripts/utils/file-cache.ts`
-9. Update docs: `README.md`, this file's tables, `commands/setup.md`, `website/src/content/docs/` (EN + KO)
+9. Update docs: `README.md`, `README.zh-CN.md`, this file's tables, `commands/setup.md`, `website/src/content/docs/` (EN + KO)
 10. Rebuild and test
 
 ### Adding a new locale
@@ -378,7 +378,7 @@ Before committing:
 ### Modifying display modes
 
 1. Edit `DISPLAY_PRESETS` in `scripts/types.ts`
-2. Update `README.md` and `commands/setup.md` examples
+2. Update `README.md`, `README.zh-CN.md` and `commands/setup.md` examples
 3. Rebuild and test
 
 ### Updating API client
