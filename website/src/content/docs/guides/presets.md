@@ -49,6 +49,7 @@ This creates a 2-line layout:
 | `g` | agentMode | `f` | rateLimit7dFable |
 | `^` | antigravityUsage | `q` | tokenSpeedLast |
 | `u` | account | `s` | spendLimit |
+| `r` | pace | | |
 
 `antigravityUsageAll` has no preset character (same as `geminiUsageAll`); add it through `lines` in custom mode.
 

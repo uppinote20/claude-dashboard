@@ -65,7 +65,8 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `promptCacheState` | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | Session cache hit ratio only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | Miss count only (sub-widget of `promptCache`) |
-| `depletionTime` | Estimated time to rate limit |
+| `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset |
+| `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | OpenAI Codex CLI usage (auto-hide if not installed) |
 | `geminiUsage` | Google Gemini CLI usage - current model (auto-hide if not installed or on a retired personal tier; not in `detailed`, opt in with `G`) |
 | `geminiUsageAll` | Google Gemini CLI usage - all models (auto-hide if not installed) |
@@ -139,7 +140,7 @@ Single AskUserQuestion call with `multiSelect: true`, max 4 options. Ask: "Line 
 1. **Model & Context** — `model`, `context`, `contextBar`, `contextPercentage`, `contextUsage`
 2. **Cost & Limits** — `cost`, `rateLimit5h`, `rateLimit7d`, `rateLimit7dSonnet`, `rateLimit7dFable`, `spendLimit`, `budget`, `forecast`, `todayCost`
 3. **Project, Session & Activity** — `projectInfo`, `sessionId`, `sessionIdFull`, `sessionDuration`, `sessionName`, `configCounts`, `toolActivity`, `agentStatus`, `agentMode`, `account`, `todoProgress`, `outputStyle`, `vimMode`, `linesChanged`, `version`, `lastPrompt`, `slashCommand`
-4. **Performance, Tokens & Other CLIs** — `burnRate`, `tokenSpeed`, `tokenSpeedLast`, `cacheHit`, `promptCache`, `promptCacheState`, `promptCacheHit`, `promptCacheMisses`, `performance`, `tokenBreakdown`, `depletionTime`, `apiDuration`, `peakHours`, `tagStatus`, `codexUsage`, `geminiUsage`, `geminiUsageAll`, `antigravityUsage`, `antigravityUsageAll`, `zaiUsage`
+4. **Performance, Tokens & Other CLIs** — `burnRate`, `tokenSpeed`, `tokenSpeedLast`, `cacheHit`, `promptCache`, `promptCacheState`, `promptCacheHit`, `promptCacheMisses`, `performance`, `tokenBreakdown`, `depletionTime`, `pace`, `apiDuration`, `peakHours`, `tagStatus`, `codexUsage`, `geminiUsage`, `geminiUsageAll`, `antigravityUsage`, `antigravityUsageAll`, `zaiUsage`
 
 **Step B — Pick widgets from each selected category:**
 For every category the user selected in Step A, send one AskUserQuestion call with `multiSelect: true` listing the widgets in that category. AskUserQuestion allows max 4 options per call, so if a category has more than 4 widgets, split into multiple consecutive calls (e.g. "Cost & Limits (1/2)", "Cost & Limits (2/2)") — the user can pick zero or more widgets from each page.
@@ -213,7 +214,7 @@ Write `~/.claude/claude-dashboard.local.json`. **If the file already exists, rea
 }
 ```
 
-Preset characters: `M`=model, `C`=context, `b`=contextBar, `%`=contextPercentage, `#`=contextUsage, `$`=cost, `R`=rateLimit5h, `7`=rateLimit7d, `S`=7dSonnet, `f`=7dFable, `s`=spendLimit, `P`=projectInfo, `I`=sessionId, `D`=sessionDuration, `T`=toolActivity, `A`=agentStatus, `g`=agentMode, `O`=todoProgress, `B`=burnRate, `E`=depletionTime, `H`=cacheHit, `c`=promptCache, `w`=promptCacheState, `h`=promptCacheHit, `x`=promptCacheMisses, `X`=codexUsage, `G`=geminiUsage, `^`=antigravityUsage, `Z`=zaiUsage, `K`=configCounts, `N`=tokenBreakdown, `F`=performance, `W`=forecast, `U`=budget, `L`=linesChanged, `Y`=outputStyle, `V`=version, `Q`=tokenSpeed, `q`=tokenSpeedLast, `J`=sessionName, `@`=todayCost, `?`=lastPrompt, `/`=slashCommand, `m`=vimMode, `a`=apiDuration, `p`=peakHours, `t`=tagStatus, `u`=account. Use `|` to separate lines.
+Preset characters: `M`=model, `C`=context, `b`=contextBar, `%`=contextPercentage, `#`=contextUsage, `$`=cost, `R`=rateLimit5h, `7`=rateLimit7d, `S`=7dSonnet, `f`=7dFable, `s`=spendLimit, `P`=projectInfo, `I`=sessionId, `D`=sessionDuration, `T`=toolActivity, `A`=agentStatus, `g`=agentMode, `O`=todoProgress, `B`=burnRate, `E`=depletionTime, `r`=pace, `H`=cacheHit, `c`=promptCache, `w`=promptCacheState, `h`=promptCacheHit, `x`=promptCacheMisses, `X`=codexUsage, `G`=geminiUsage, `^`=antigravityUsage, `Z`=zaiUsage, `K`=configCounts, `N`=tokenBreakdown, `F`=performance, `W`=forecast, `U`=budget, `L`=linesChanged, `Y`=outputStyle, `V`=version, `Q`=tokenSpeed, `q`=tokenSpeedLast, `J`=sessionName, `@`=todayCost, `?`=lastPrompt, `/`=slashCommand, `m`=vimMode, `a`=apiDuration, `p`=peakHours, `t`=tagStatus, `u`=account. Use `|` to separate lines.
 
 **For custom mode:**
 ```json

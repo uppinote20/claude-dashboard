@@ -88,7 +88,7 @@ type WidgetId =
   | 'projectInfo' | 'configCounts'
   | 'sessionDuration' | 'sessionId' | 'sessionIdFull' | 'sessionName'
   | 'toolActivity' | 'agentStatus' | 'todoProgress'
-  | 'burnRate' | 'tokenSpeed' | 'tokenSpeedLast' | 'depletionTime' | 'cacheHit' | 'promptCache'
+  | 'burnRate' | 'tokenSpeed' | 'tokenSpeedLast' | 'depletionTime' | 'pace' | 'cacheHit' | 'promptCache'
   | 'promptCacheState' | 'promptCacheHit' | 'promptCacheMisses'
   | 'codexUsage' | 'geminiUsage' | 'geminiUsageAll'
   | 'antigravityUsage' | 'antigravityUsageAll' | 'zaiUsage'

@@ -62,6 +62,7 @@ claude-dashboard/
 │   │   ├── cache-hit.ts     # Cache hit rate widget
 │   │   ├── prompt-cache.ts  # Prompt cache health widget + state/hit/misses sub-widgets (stdin.prompt_cache)
 │   │   ├── depletion-time.ts # Depletion time widget
+│   │   ├── pace.ts          # Limit pace widget
 │   │   ├── codex-usage.ts   # Codex CLI usage widget
 │   │   ├── gemini-usage.ts  # Gemini CLI usage widget
 │   │   ├── antigravity-usage.ts # Antigravity CLI usage widget
@@ -91,6 +92,7 @@ claude-dashboard/
 │       ├── debug.ts         # Debug utilities
 │       ├── formatters.ts    # Token/cost/time/duration formatting
 │       ├── hash.ts          # Token hashing for cache keys
+│       ├── limit-window.ts  # Elapsed share + pace of the 5h/7d windows (pace, depletionTime)
 │       ├── i18n.ts          # Internationalization
 │       ├── progress-bar.ts  # Progress bar rendering
 │       ├── session.ts       # Session duration tracking
@@ -195,7 +197,8 @@ interface Widget<T extends WidgetData> {
 | `promptCacheState` | stdin | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | stdin | Session `hit_ratio` % only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | stdin | `miss N` only, empty at 0 (sub-widget of `promptCache`) |
-| `depletionTime` | API + session | Estimated time to rate limit |
+| `depletionTime` | stdin / API | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset, i.e. while `pace` is ⇡. Average rate over the window so far (`utils/limit-window.ts`, shared with `pace`); hidden in the first 5% of a window |
+| `pace` | stdin / API | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | Codex API | OpenAI Codex CLI usage (model + rate-limit windows). Windows are labeled from `limit_window_seconds`, not response position — Plus returns 5h + 7d, Pro a single 7d |
 | `geminiUsage` | Gemini API | Google Gemini CLI usage (current model only). Personal tiers retired 2026-06-18 → see `antigravityUsage`; enterprise still supported. Auto-hides without `~/.gemini/oauth_creds.json`, and when the account tier is retired (loadCodeAssist `UNSUPPORTED_CLIENT`; verdict cached a day). Not in the `detailed` preset; opt in with `G` |
 | `geminiUsageAll` | Gemini API | Google Gemini CLI usage (all model buckets) |
@@ -281,6 +284,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `w` | promptCacheState | `h` | promptCacheHit |
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
 | `u` | account | `s` | spendLimit |
+| `r` | pace | | |
 
 ### Theme System
 

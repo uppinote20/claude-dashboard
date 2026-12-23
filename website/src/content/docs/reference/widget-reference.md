@@ -374,13 +374,26 @@ Sub-widgets of `promptCache` that render just one of its parts, sharing its data
 | Property | Value |
 |----------|-------|
 | **Widget ID** | `depletionTime` |
-| **Data Source** | API (rate limits) + session duration |
-| **Description** | Estimates the time remaining until a rate limit is reached, based on the current session consumption rate. The calculation assumes all current utilization came from this session, so accuracy improves as the session runs longer. |
+| **Data Source** | stdin (`rate_limits`) or API |
+| **Description** | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset, i.e. while `pace` shows ⇡. Uses the average rate over the window so far, so usage from other sessions counts. Hidden during the first 5% of a window and once a limit is at 100%. |
 
 **Example output:**
 ```
-~2h (5h)
-~45m (7d)
+⏳ ~40m to 5h
+⏳ ~3d0h to 7d
+```
+
+### pace
+
+| Property | Value |
+|----------|-------|
+| **Widget ID** | `pace` |
+| **Data Source** | stdin (`rate_limits`) or API |
+| **Description** | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r`. Always shown, while `depletionTime` appears only when a window is ahead (⇡). |
+
+**Example output:**
+```
+Pace: 5h ⇡40% 7d ⇣8%
 ```
 
 ## Multi-CLI Widgets

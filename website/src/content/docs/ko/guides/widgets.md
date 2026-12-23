@@ -60,7 +60,8 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 프롬프트 캐시 상태 | `promptCacheState` | warm/cold 아이콘 + 남은 시간만 (`promptCache`의 서브 위젯) |
 | 프롬프트 캐시 히트율 | `promptCacheHit` | 세션 캐시 히트율만 (`promptCache`의 서브 위젯) |
 | 프롬프트 캐시 미스 | `promptCacheMisses` | 미스 횟수만 (`promptCache`의 서브 위젯) |
-| 고갈 시간 | `depletionTime` | 속도 제한 도달 예상 시간 (근사치)[1] |
+| 고갈 시간 | `depletionTime` | 지금 속도로 5시간/7일 한도 중 먼저 소진되는 시점까지 남은 시간. 리셋보다 먼저 소진될 때만 표시 [1] |
+| 소진 페이스 | `pace` | 5시간/7일 한도를 고르게 쓸 때보다 앞서거나(⇡) 뒤처진(⇣) 정도 (예: `페이스: 5시간 ⇡40% 7일 ⇣8%`). 사용률에서 창의 경과 비율을 뺀 값(포인트). 프리셋에 없으며 `r`로 추가 |
 
 ## Multi-CLI
 
@@ -105,7 +106,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 
 ## 참고 사항
 
-1. 모든 사용량이 현재 세션에서 발생했다고 가정합니다. 세션이 길어질수록 정확도가 향상됩니다.
+1. 한도 창이 시작된 뒤의 평균 속도로 계산하므로 다른 세션의 사용량도 반영합니다. 창의 첫 5%(5시간은 15분, 7일은 약 8시간) 동안은 숨깁니다.
 2. `~/.codex/auth.json`이 없으면 자동 숨김됩니다.
 3. `~/.gemini/oauth_creds.json`이 없으면 자동 숨김됩니다. (Gemini CLI 개인 티어는 2026-06-18 종료, enterprise는 계속 지원)
 4. `~/.gemini/antigravity-cli/antigravity-oauth-token` 파일이 없으면 자동 숨김됩니다.

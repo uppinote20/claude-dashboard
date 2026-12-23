@@ -89,7 +89,8 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `promptCacheState` | 仅温热/冷图标 + 剩余时间，例如 `♨️ 4m`（`promptCache` 的子小部件） |
 | | `promptCacheHit` | 仅会话缓存命中率，例如 `91%`（`promptCache` 的子小部件） |
 | | `promptCacheMisses` | 仅未命中次数，例如 `miss 2`；为 0 时隐藏（`promptCache` 的子小部件） |
-| | `depletionTime` | 预计到速率限制的时间（近似值）¹ |
+| | `depletionTime` | 按当前速度 5h 或 7d 限额耗尽的时间（取先到者），仅当早于重置时间时显示¹ |
+| | `pace` | 5h/7d 限额相对匀速消耗的超前（⇡）或落后（⇣）程度，例如 `Pace: 5h ⇡40% 7d ⇣8%`：已用百分比减去窗口已过时间百分比（百分点）。不在任何预设中，用 `r` 启用 |
 | **多 CLI** | `codexUsage` | OpenAI Codex CLI 用量（未安装时自动隐藏）² |
 | | `geminiUsage` | Google Gemini CLI - 当前模型（未安装或使用已停用的个人层级时自动隐藏；不在 `detailed` 中，需用 `G` 启用）³ |
 | | `geminiUsageAll` | Google Gemini CLI - 所有模型（未安装时自动隐藏）³ |
@@ -114,7 +115,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `vimMode` | Vim 模式（NORMAL/INSERT），禁用 vim 时自动隐藏 |
 | | `apiDuration` | API 时间占总会话时间的百分比 |
 
-> ¹ 假设所有用量均来自本会话；随会话运行时间延长而改善。
+> ¹ 按限额窗口至今的平均速率计算，因此包含其他会话的用量。窗口的前 5%（5h 为 15 分钟，7d 约 8 小时）内隐藏。
 > ² 若未找到 `~/.codex/auth.json` 则自动隐藏。³ 若未找到 `~/.gemini/oauth_creds.json` 则自动隐藏 —— Gemini CLI 个人层级已于 2026-06-18 停用，改为 Antigravity CLI（企业版仍受支持）。⁴ 若未通过 `ANTHROPIC_BASE_URL` 检测到则自动隐藏。⁵ 需在配置中设置 `"dailyBudget"`。⁶ 高峰 = 工作日 5-11 AM PT；显示到下次切换的倒计时。⁷ 使用 `tagPatterns` 配置（默认 `["v*"]`）；无模式匹配可达标签时自动隐藏。⁸ 若未找到 `~/.gemini/antigravity-cli/antigravity-oauth-token` 则自动隐藏。
 
 国际化：支持英文和韩文（自动检测或通过设置指定）。

@@ -60,7 +60,8 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `promptCacheState` | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | Session cache hit ratio only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | Miss count only (sub-widget of `promptCache`) |
-| `depletionTime` | Estimated time to rate limit (approx) [1] |
+| `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset [1] |
+| `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 
 ## Multi-CLI
 
@@ -105,7 +106,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 
 ## Notes
 
-1. **depletionTime** assumes all utilization came from the current session; accuracy improves as the session runs longer.
+1. **depletionTime** uses the average rate over the limit window so far, so usage from other sessions counts. It stays hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
 2. **codexUsage** auto-hides if `~/.codex/auth.json` is not found.
 3. **geminiUsage** and **geminiUsageAll** auto-hide if `~/.gemini/oauth_creds.json` is not found. (Gemini CLI personal tiers retired 2026-06-18; enterprise still supported)
 4. **antigravityUsage** and **antigravityUsageAll** auto-hide if `~/.gemini/antigravity-cli/antigravity-oauth-token` is not found.
