@@ -114,6 +114,15 @@ export interface StdinInput {
       period?: string;
     };
   };
+  /** Open PR (GitLab: MR) of the current branch; absent until found and once it merges or closes (since v2.1.145) */
+  pr?: {
+    number: number;
+    url?: string;
+    /** approved | changes_requested | pending | draft; independently absent */
+    review_state?: string;
+    /** 'mr' for a GitLab merge request (since v2.1.234); absent for GitHub */
+    kind?: string;
+  };
   /** Vim mode info (present only when vim mode is enabled) */
   vim?: { mode: 'NORMAL' | 'INSERT' };
   /** Agent info (present only when running with --agent flag) */
@@ -173,6 +182,7 @@ export type WidgetId =
   | 'rateLimit7dFable'
   | 'spendLimit'
   | 'projectInfo'
+  | 'pullRequest'
   | 'configCounts'
   | 'sessionDuration'
   | 'sessionId'
@@ -321,6 +331,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   f: 'rateLimit7dFable',
   s: 'spendLimit',
   P: 'projectInfo',
+  o: 'pullRequest',
   I: 'sessionId',
   D: 'sessionDuration',
   T: 'toolActivity',
@@ -434,6 +445,7 @@ export interface Translations {
     cacheMiss: string;
     toLimit: string;
     pace: string;
+    draft: string;
     forecast: string;
     budget: string;
     performance: string;
@@ -599,6 +611,13 @@ export interface ProjectInfoData {
  */
 export interface TagStatusData {
   tags: Array<{ name: string; count: number }>;
+}
+
+export interface PullRequestData {
+  /** `PR #1234` or, on GitLab, `MR !56` */
+  label: string;
+  url?: string;
+  reviewState?: string;
 }
 
 export interface ConfigCountsData {
@@ -1009,6 +1028,7 @@ export type WidgetData =
   | SpendLimitData
   | PaceData
   | ProjectInfoData
+  | PullRequestData
   | ConfigCountsData
   | SessionDurationData
   | SessionIdData

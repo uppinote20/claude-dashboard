@@ -36,6 +36,7 @@ var PRESET_CHAR_MAP = {
   f: "rateLimit7dFable",
   s: "spendLimit",
   P: "projectInfo",
+  o: "pullRequest",
   I: "sessionId",
   D: "sessionDuration",
   T: "toolActivity",
@@ -936,6 +937,7 @@ var en_default = {
     cacheMiss: "miss",
     toLimit: "to",
     pace: "Pace",
+    draft: "draft",
     forecast: "Forecast",
     budget: "Budget",
     performance: "Perf",
@@ -1048,6 +1050,7 @@ var ko_default = {
     cacheMiss: "miss",
     toLimit: "\uD6C4",
     pace: "\uD398\uC774\uC2A4",
+    draft: "\uCD08\uC548",
     forecast: "\uC608\uCE21",
     budget: "\uC608\uC0B0",
     performance: "\uC131\uB2A5",
@@ -1267,7 +1270,13 @@ function formatWindowLabel(windowSeconds, fallback, t) {
   return `${Math.max(1, Math.round(windowSeconds / MINUTE))}${t.time.minutes}`;
 }
 function osc8Link(url, text) {
-  return `\x1B]8;;${url}\x1B\\${text}\x1B]8;;\x1B\\`;
+  try {
+    const { protocol, href } = new URL(url ?? "");
+    if (protocol !== "https:" && protocol !== "http:") return text;
+    return `\x1B]8;;${href}\x1B\\${text}\x1B]8;;\x1B\\`;
+  } catch {
+    return text;
+  }
 }
 var SPARK_BARS = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 function sparkline(values) {
@@ -1817,13 +1826,40 @@ var projectInfoWidget = {
       if (indicators) {
         branchStr += ` ${indicators}`;
       }
-      const branchDisplay = data.remoteUrl ? `(${osc8Link(data.remoteUrl, branchStr)})` : `(${branchStr})`;
-      parts.push(colorize(branchDisplay, theme.branch));
+      parts.push(colorize(`(${osc8Link(data.remoteUrl, branchStr)})`, theme.branch));
     }
     if (data.worktreeName) {
       parts.push(colorize(`${ICON.tree} wt:${data.worktreeName}`, theme.info));
     }
     return parts.join(" ");
+  }
+};
+
+// scripts/widgets/pull-request.ts
+var STATES = /* @__PURE__ */ new Map([
+  ["approved", { color: "safe", mark: () => "\u2713" }],
+  ["changes_requested", { color: "danger", mark: () => "\u2717" }],
+  ["pending", { color: "warning", mark: () => "\u25CB" }],
+  ["draft", { color: "secondary", mark: (t) => t.widgets.draft }]
+]);
+var pullRequestWidget = {
+  id: "pullRequest",
+  name: "Pull Request",
+  async getData(ctx) {
+    const { pr } = ctx.stdin;
+    if (!pr || !Number.isInteger(pr.number)) return null;
+    return {
+      label: pr.kind === "mr" ? `MR !${pr.number}` : `PR #${pr.number}`,
+      url: pr.url,
+      reviewState: pr.review_state
+    };
+  },
+  render(data, ctx) {
+    const theme = getTheme();
+    const link = osc8Link(data.url, data.label);
+    const state = STATES.get(data.reviewState);
+    if (!state) return colorize(link, theme.info);
+    return colorize(`${link} ${state.mark(ctx.translations)}`, theme[state.color]);
   }
 };
 
@@ -5200,6 +5236,7 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["rateLimit7dFable", rateLimit7dFableWidget],
   ["spendLimit", spendLimitWidget],
   ["projectInfo", projectInfoWidget],
+  ["pullRequest", pullRequestWidget],
   ["configCounts", configCountsWidget],
   ["sessionDuration", sessionDurationWidget],
   ["toolActivity", toolActivityWidget],
