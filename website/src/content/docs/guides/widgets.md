@@ -23,10 +23,11 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 
 | Widget | Description |
 |--------|-------------|
-| `rateLimit5h` | 5-hour rate limit with reset countdown; hidden on verified Ultra accounts, which have no 5h limit |
+| `rateLimit5h` | 5-hour rate limit with reset countdown; hidden on verified Ultra accounts, which have no 5h limit; also hidden for API key, Bedrock/Vertex/Foundry and gateway sessions |
 | `rateLimit7d` | 7-day rate limit (Pro, Max and Ultra) |
 | `rateLimit7dSonnet` | 7-day Sonnet limit (Max plan only) — deprecated ~2026-06, merged into the unified weekly bucket at Sonnet 5 launch; stays hidden while the API returns null |
 | `rateLimit7dFable` | 7-day Fable limit (Max and Ultra plans) — Fable-only weekly cap from the API `limits[]` array; hidden unless the account has a Fable cap |
+| `spendLimit` | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
 
 ## Session
 
@@ -45,7 +46,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 |--------|-------------|
 | `toolActivity` | Running/completed tools with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
 | `agentStatus` | Subagent progress with resolved model, e.g. `Explore(Opus)` |
-| `todoProgress` | Todo completion rate |
+| `todoProgress` | Todo completion rate. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 
 ## Analytics
 

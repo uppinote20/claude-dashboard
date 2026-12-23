@@ -143,6 +143,19 @@ $0.03
 7d-F: 18%
 ```
 
+### spendLimit
+
+| Property | Value |
+|----------|-------|
+| **Widget ID** | `spendLimit` |
+| **Data Source** | stdin (`rate_limits.spend_limit`) |
+| **Description** | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise. |
+
+**Example output:**
+```
+Spend: 63% $314.12/$500.00 (10d3h)
+```
+
 ## Session Widgets
 
 ### sessionId
@@ -265,7 +278,7 @@ Agent: 3 done
 |----------|-------|
 | **Widget ID** | `todoProgress` |
 | **Data Source** | transcript (JSONL) |
-| **Description** | Shows the completion rate of todo items tracked in the session. |
+| **Description** | Shows the completion rate of todo items tracked in the session. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. |
 
 **Example output:**
 ```
