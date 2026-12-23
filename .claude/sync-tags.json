@@ -3,5 +3,9 @@
     "test",
     "handbook",
     "simplify"
+  ],
+  "versionFiles": [
+    "dist/index.js",
+    "dist/check-usage.js"
   ]
 }
