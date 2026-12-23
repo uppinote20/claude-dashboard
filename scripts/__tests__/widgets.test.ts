@@ -41,7 +41,6 @@
  * @covers scripts/utils/session.ts
  * @covers scripts/utils/budget.ts
  * @covers scripts/utils/codex-client.ts
- * @covers scripts/utils/git.ts (countUntrackedLines via mock)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { modelWidget, getDefaultEffort } from '../widgets/model.js';
@@ -379,6 +378,21 @@ describe('widgets', () => {
       expect(getDefaultEffort('claude-opus-4-8')).toBe('high');
       expect(getDefaultEffort('claude-sonnet-5')).toBe('high');
       expect(getDefaultEffort('claude-fable-5')).toBe('high');
+    });
+
+    it('should return medium for models that start at medium', () => {
+      expect(getDefaultEffort('claude-opus-5-5')).toBe('medium');
+      expect(getDefaultEffort('claude-opus-5-6[1m]')).toBe('medium');
+      expect(getDefaultEffort('claude-sonnet-5-6')).toBe('medium');
+      expect(getDefaultEffort('claude-fable-5-2')).toBe('medium');
+      expect(getDefaultEffort('claude-opus-6')).toBe('medium');
+    });
+
+    it('should keep the older defaults below those versions', () => {
+      expect(getDefaultEffort('claude-opus-5')).toBe('high');
+      expect(getDefaultEffort('claude-fable-5-1')).toBe('high');
+      expect(getDefaultEffort('claude-opus-4-7')).toBe('xhigh');
+      expect(getDefaultEffort('claude-opus-4-20250514')).toBe('high');
     });
 
     it('should return high as safety net for unknown models', () => {

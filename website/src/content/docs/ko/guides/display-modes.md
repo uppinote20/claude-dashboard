@@ -15,7 +15,7 @@ claude-dashboard는 세 가지 프리셋 디스플레이 모드와 커스텀 모
 /claude-dashboard:setup compact
 ```
 
-**포함 위젯:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, zaiUsage
+**포함 위젯:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, spendLimit, zaiUsage
 
 > `peakHours`는 detailed 모드(5줄)에서만 기본 포함됩니다. 프리셋 단축키(`p`)로 다른 모드에도 추가할 수 있습니다.
 
@@ -33,7 +33,7 @@ Compact의 모든 위젯에 프로젝트 정보와 세션 관련 위젯을 추�
 /claude-dashboard:setup normal
 ```
 
-**1줄:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, zaiUsage<br/>
+**1줄:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, spendLimit, zaiUsage<br/>
 **2줄:** projectInfo, sessionId, sessionDuration, burnRate, todoProgress
 
 ```
@@ -49,7 +49,7 @@ Compact의 모든 위젯에 프로젝트 정보와 세션 관련 위젯을 추�
 /claude-dashboard:setup detailed
 ```
 
-**1줄:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, zaiUsage<br/>
+**1줄:** model, context, cost, rateLimit5h, rateLimit7d, rateLimit7dSonnet, rateLimit7dFable, spendLimit, zaiUsage<br/>
 **2줄:** projectInfo, sessionName, sessionId, sessionDuration, burnRate, tokenSpeed, depletionTime, todoProgress<br/>
 **3줄:** configCounts, toolActivity, agentStatus, cacheHit, promptCache, performance<br/>
 **4줄:** tokenBreakdown, forecast, budget, todayCost<br/>

@@ -178,16 +178,17 @@ interface Widget<T extends WidgetData> {
 | `contextPercentage` | stdin | Percentage only (sub-widget of `context`) |
 | `contextUsage` | stdin | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | `cost` | stdin | Session cost |
-| `rateLimit5h` | API | 5-hour rate limit. Hidden when the response has a 7-day window but no 5-hour one (verified Ultra accounts); `⚠️` only when neither exists |
+| `rateLimit5h` | API | 5-hour rate limit. Hidden when the response has a 7-day window but no 5-hour one (verified Ultra accounts); `⚠️` only when neither exists. Also hidden when the session has no subscription quota (`hasNoSubscriptionQuota()`) |
 | `rateLimit7d` | API | 7-day rate limit (Pro/Max/Ultra) |
 | `rateLimit7dSonnet` | API | 7-day Sonnet limit (Max). Deprecated ~2026-06: merged into the unified weekly bucket at Sonnet 5 launch; API returns null so the widget stays hidden until the field returns |
 | `rateLimit7dFable` | API | 7-day Fable limit (Max/Ultra) |
+| `spendLimit` | stdin | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
 | `projectInfo` | stdin + git | Directory + branch + ahead/behind (↑↓), subpath when CWD differs from project_dir, worktree indicator |
 | `configCounts` | filesystem + stdin | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs |
 | `sessionDuration` | file | Session duration |
 | `toolActivity` | transcript | Tool tracking with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
 | `agentStatus` | transcript + env | Agent tracking (`Agent`/legacy `Task` tool). Shows the subagent's model when resolvable: per-invocation `model` param, or `CLAUDE_CODE_SUBAGENT_MODEL` for built-in `general-purpose`/`claude` (FORCE pins all but `fork`/`Explore`). Hidden suffix when it inherits |
-| `todoProgress` | transcript | Todo completion |
+| `todoProgress` | transcript | Todo completion. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 | `burnRate` | transcript | Session-average tokens per minute: input + cache write + output summed from the transcript (cache reads excluded) over the time since the transcript's first entry |
 | `cacheHit` | stdin | Cache hit rate percentage (last request, from `context_window.current_usage`) |
 | `promptCache` | stdin | Session-wide prompt cache health from `prompt_cache` (≥ 2.1.251): ♨️ warm + time left until cold (from `expires_at`) / ❄️ cold, `hit_ratio` %, `miss N` (localized). Hidden until first API response or when `caching_observed` is false. Claude Code re-renders on its own at `expires_at`, so the warm→cold flip is automatic; the minute countdown in between only ticks with `statusLine.refreshInterval` |
@@ -229,14 +230,14 @@ type DisplayMode = 'compact' | 'normal' | 'detailed' | 'custom';
 // Additive approach: each mode adds lines, widgets stay in same position
 const DISPLAY_PRESETS = {
   compact: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
   ],
   normal: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
     ['projectInfo', 'sessionId', 'sessionDuration', 'burnRate', 'todoProgress'],
   ],
   detailed: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
     ['projectInfo', 'sessionName', 'sessionId', 'sessionDuration', 'burnRate', 'tokenSpeed', 'depletionTime', 'todoProgress'],
     ['configCounts', 'toolActivity', 'agentStatus', 'cacheHit', 'promptCache', 'performance'],
     ['tokenBreakdown', 'forecast', 'budget', 'todayCost'],
@@ -279,7 +280,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `^` | antigravityUsage | `c` | promptCache |
 | `w` | promptCacheState | `h` | promptCacheHit |
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
-| `u` | account | | |
+| `u` | account | `s` | spendLimit |
 
 ### Theme System
 

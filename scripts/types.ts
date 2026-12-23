@@ -102,6 +102,17 @@ export interface StdinInput {
       /** Unix epoch seconds */
       resets_at: number;
     };
+    /** Claude apps gateway spend limit (since v2.1.251); such sessions have no 5h/7d window */
+    spend_limit?: {
+      /** 0-100, above 100 once the limit is exceeded */
+      used_percentage: number;
+      /** Unix epoch seconds */
+      resets_at: number;
+      /** Dollar figures arrive later than the percentage and need v2.1.284+ on both sides */
+      used_usd?: number;
+      limit_usd?: number;
+      period?: string;
+    };
   };
   /** Vim mode info (present only when vim mode is enabled) */
   vim?: { mode: 'NORMAL' | 'INSERT' };
@@ -160,6 +171,7 @@ export type WidgetId =
   | 'rateLimit7d'
   | 'rateLimit7dSonnet'
   | 'rateLimit7dFable'
+  | 'spendLimit'
   | 'projectInfo'
   | 'configCounts'
   | 'sessionDuration'
@@ -215,14 +227,14 @@ export type DisplayMode = 'compact' | 'normal' | 'detailed' | 'custom';
  */
 export const DISPLAY_PRESETS: Record<Exclude<DisplayMode, 'custom'>, WidgetId[][]> = {
   compact: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
   ],
   normal: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
     ['projectInfo', 'sessionId', 'sessionDuration', 'burnRate', 'todoProgress'],
   ],
   detailed: [
-    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'zaiUsage'],
+    ['model', 'context', 'cost', 'rateLimit5h', 'rateLimit7d', 'rateLimit7dSonnet', 'rateLimit7dFable', 'spendLimit', 'zaiUsage'],
     ['projectInfo', 'sessionName', 'sessionId', 'sessionDuration', 'burnRate', 'tokenSpeed', 'depletionTime', 'todoProgress'],
     ['configCounts', 'toolActivity', 'agentStatus', 'cacheHit', 'promptCache', 'performance'],
     ['tokenBreakdown', 'forecast', 'budget', 'todayCost'],
@@ -306,6 +318,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   '7': 'rateLimit7d',
   S: 'rateLimit7dSonnet',
   f: 'rateLimit7dFable',
+  s: 'spendLimit',
   P: 'projectInfo',
   I: 'sessionId',
   D: 'sessionDuration',
@@ -388,6 +401,7 @@ export interface Translations {
     '7d_all': string;
     '7d_sonnet': string;
     '7d_fable': string;
+    spend: string;
     '1m': string;
   };
   time: {
@@ -448,6 +462,7 @@ export interface Translations {
     emptyAgents: string;
     emptyFiles: string;
     emptyTodos: string;
+    emptyTodosHint: string;
     emptyErrors: string;
     emptyBackground: string;
     noTranscript: string;
@@ -545,6 +560,11 @@ export interface RateLimitData {
   utilization: number;
   resetsAt: string | null;
   isError?: boolean;
+}
+
+export interface SpendLimitData extends RateLimitData {
+  /** Set together, once the gateway has reported dollar figures */
+  amount?: { usedUsd: number; limitUsd: number };
 }
 
 export interface ProjectInfoData {
@@ -977,6 +997,7 @@ export type WidgetData =
   | ContextData
   | CostData
   | RateLimitData
+  | SpendLimitData
   | ProjectInfoData
   | ConfigCountsData
   | SessionDurationData

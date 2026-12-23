@@ -28,7 +28,7 @@ The pane has a tab bar (`1: Dash  2: Turns  3: Agents  4: Files  5: Todos  6: Er
 | `turns` | One line per user prompt, newest first (last 20): `#N HH:MM prompt elapsed ↑in ↓out 🔧tools 🤖agents`, with a per-turn token sparkline in the header. Slash commands show as `/name args`, shell input as `!cmd`; skill bodies, task notifications and command output are excluded. Tokens only, no $ |
 | `agents` | Subagents of this session (20 most recently active): type, real model, description, elapsed, tool count, current running tool. Running first, `✓` done, `? stale` = running but no transcript write for 10 min |
 | `files` | Files written by Edit/Write/MultiEdit/NotebookEdit this session (successful results only, main thread + subagents): project-relative path, count, source (`main`, `+N agents`). Up to 30 |
-| `todos` | Full TodoWrite / Tasks list with ✓ / ▶ / ○ |
+| `todos` | Full TodoWrite / Tasks list with ✓ / ▶ / ○. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so the list stays empty unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 | `errors` | Failed tool calls, newest first (15): time, `tool(target)`, first error line; 🚫 for permission denials and blocks |
 | `bg` | `run_in_background` Bash jobs and async agents, from launch to completion notice; running first, `? stale` when the session has been idle 10 min with no completion notice |
 

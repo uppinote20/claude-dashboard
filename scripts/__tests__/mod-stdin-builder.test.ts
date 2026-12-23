@@ -16,6 +16,7 @@ describe('windowForKind', () => {
   it.each([
     ['five_hour', 'five_hour'], ['5h', 'five_hour'], ['session', 'five_hour'],
     ['seven_day', 'seven_day'], ['7d', 'seven_day'], ['weekly', 'seven_day'],
+    ['spend_limit', 'spend_limit'],
     ['seven_day_opus', null], ['weekly_fable', null], ['other', null],
   ])('%s -> %s', (kind, expected) => {
     expect(windowForKind(kind)).toBe(expected);
@@ -71,6 +72,26 @@ describe('buildStdin', () => {
   it('omits elapsed time when the start is unknown or in the future', () => {
     expect(buildStdin(base, 5).cost.total_duration_ms).toBeUndefined();
     expect(buildStdin({ ...base, startedAt: 10 }, 5).cost.total_duration_ms).toBeUndefined();
+  });
+
+  it('passes the live effort and omits it before the first request', () => {
+    expect(buildStdin({ ...base, effort: 'medium' }).effort).toEqual({ level: 'medium' });
+    expect(buildStdin(base).effort).toBeUndefined();
+  });
+
+  it('maps the prompt cache with an epoch-second expiry', () => {
+    const s = buildStdin({ ...base, promptCache: { isWarm: true, expiresAt: 1_700_000_000_500, ttl: '1h' } }, 1_699_999_000_000);
+    expect(s.prompt_cache).toEqual({ warm: true, caching_observed: true, ttl: '1h', expires_at: 1_700_000_000 });
+    expect(buildStdin(base).prompt_cache).toBeUndefined();
+  });
+
+  it('turns a warm reading cold once its expiry has passed', () => {
+    const promptCache = { isWarm: true, expiresAt: 1_000 };
+    expect(buildStdin({ ...base, promptCache }, 2_000).prompt_cache?.warm).toBe(false);
+  });
+
+  it('marks caching as unobserved when nothing was cached', () => {
+    expect(buildStdin({ ...base, promptCache: { isWarm: false } }).prompt_cache?.caching_observed).toBe(false);
   });
 
   it('passes transcript path when known', () => {

@@ -22,6 +22,7 @@ import { fetchUsageLimits } from './utils/api-client.js';
 import { getTranslations } from './utils/i18n.js';
 import { formatOutput, getWidget } from './widgets/index.js';
 import { hasScopedWeeklyLimits } from './widgets/rate-limit.js';
+import { hasNoSubscriptionQuota } from './utils/provider.js';
 import { resolveRenderMode, resolveModLayout, isPaneOverview, MOD_UNAVAILABLE_WIDGETS } from './utils/render-mode.js';
 import { renderPaneView } from './views/index.js';
 import { renderOverview } from './views/overview.js';
@@ -187,7 +188,10 @@ async function main(): Promise<void> {
   const stdinLimits = parseStdinRateLimits(stdin);
   let rateLimits: UsageLimits | null;
 
-  if (!stdinLimits) {
+  if (hasNoSubscriptionQuota(stdin)) {
+    // The API would answer for a stored subscription login this session does not use
+    rateLimits = stdinLimits;
+  } else if (!stdinLimits) {
     // Stdin rate_limits not yet available — full API fallback
     rateLimits = await fetchUsageLimits(config.cache.ttlSeconds);
   } else if (hasScopedWeeklyLimits(config.plan)) {

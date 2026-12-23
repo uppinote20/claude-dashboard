@@ -2,20 +2,20 @@
 
 // scripts/statusline.ts
 import { readFile as readFile13, stat as stat14 } from "fs/promises";
-import { join as join9 } from "path";
+import { join as join10 } from "path";
 import { homedir as homedir5 } from "os";
 
 // scripts/types.ts
 var DISPLAY_PRESETS = {
   compact: [
-    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "zaiUsage"]
+    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "spendLimit", "zaiUsage"]
   ],
   normal: [
-    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "zaiUsage"],
+    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "spendLimit", "zaiUsage"],
     ["projectInfo", "sessionId", "sessionDuration", "burnRate", "todoProgress"]
   ],
   detailed: [
-    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "zaiUsage"],
+    ["model", "context", "cost", "rateLimit5h", "rateLimit7d", "rateLimit7dSonnet", "rateLimit7dFable", "spendLimit", "zaiUsage"],
     ["projectInfo", "sessionName", "sessionId", "sessionDuration", "burnRate", "tokenSpeed", "depletionTime", "todoProgress"],
     ["configCounts", "toolActivity", "agentStatus", "cacheHit", "promptCache", "performance"],
     ["tokenBreakdown", "forecast", "budget", "todayCost"],
@@ -34,6 +34,7 @@ var PRESET_CHAR_MAP = {
   "7": "rateLimit7d",
   S: "rateLimit7dSonnet",
   f: "rateLimit7dFable",
+  s: "spendLimit",
   P: "projectInfo",
   I: "sessionId",
   D: "sessionDuration",
@@ -903,6 +904,7 @@ var en_default = {
     "7d_all": "7d",
     "7d_sonnet": "7d-S",
     "7d_fable": "7d-F",
+    spend: "Spend",
     codex: "Codex",
     "1m": "1m"
   },
@@ -961,6 +963,7 @@ var en_default = {
     emptyAgents: "No subagents in this session",
     emptyFiles: "No files written yet",
     emptyTodos: "No todo list yet",
+    emptyTodosHint: "Newer models need CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
     emptyErrors: "No failed tools",
     emptyBackground: "No background jobs",
     noTranscript: "Transcript not available yet",
@@ -1012,6 +1015,7 @@ var ko_default = {
     "7d_all": "7\uC77C",
     "7d_sonnet": "7\uC77C-S",
     "7d_fable": "7\uC77C-F",
+    spend: "\uC9C0\uCD9C",
     codex: "Codex",
     "1m": "1\uAC1C\uC6D4"
   },
@@ -1070,6 +1074,7 @@ var ko_default = {
     emptyAgents: "\uC774 \uC138\uC158\uC5D0 \uC11C\uBE0C\uC5D0\uC774\uC804\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyFiles: "\uC544\uC9C1 \uC218\uC815\uD55C \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyTodos: "\uC544\uC9C1 \uD560 \uC77C \uBAA9\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
+    emptyTodosHint: "\uCD5C\uC2E0 \uBAA8\uB378\uC740 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 \uD544\uC694",
     emptyErrors: "\uC2E4\uD328\uD55C \uB3C4\uAD6C\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyBackground: "\uBC31\uADF8\uB77C\uC6B4\uB4DC \uC791\uC5C5\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     noTranscript: "\uC544\uC9C1 transcript\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
@@ -1292,6 +1297,19 @@ function isZaiProvider() {
   const provider = detectProvider();
   return provider === "zai" || provider === "zhipu";
 }
+var PER_REQUEST_AUTH_ENV = [
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN"
+];
+var isSet = (value) => value !== void 0 && value !== "" && value !== "0" && value !== "false";
+function hasNoSubscriptionQuota(stdin) {
+  const limits = stdin.rate_limits;
+  if (limits?.five_hour || limits?.seven_day) return false;
+  return Boolean(limits?.spend_limit) || PER_REQUEST_AUTH_ENV.some((name) => isSet(process.env[name]));
+}
 function getZaiApiBaseUrl() {
   const baseUrl = process.env.ANTHROPIC_BASE_URL;
   if (!baseUrl) {
@@ -1317,8 +1335,23 @@ var EFFORT_LEVELS = new Set(Object.keys(EFFORT_BADGE));
 function isEffortLevel(value) {
   return typeof value === "string" && EFFORT_LEVELS.has(value);
 }
-function getDefaultEffort(_modelId) {
-  return "high";
+var DEFAULT_EFFORT = {
+  Fable: [{ since: [5, 2], effort: "medium" }],
+  Opus: [
+    { since: [5, 5], effort: "medium" },
+    { since: [4, 8], effort: "high" },
+    { since: [4, 7], effort: "xhigh" }
+  ],
+  Sonnet: [{ since: [5, 5], effort: "medium" }]
+};
+function getDefaultEffort(modelId) {
+  const { family, version } = parseModelName(modelId);
+  if (!version) return "high";
+  const [major, minor = 0] = version.split(".").map(Number);
+  const match = DEFAULT_EFFORT[family]?.find(
+    ({ since }) => major > since[0] || major === since[0] && minor >= since[1]
+  );
+  return match?.effort ?? "high";
 }
 function effortOf(perModel) {
   if (!perModel || typeof perModel !== "object") return void 0;
@@ -1337,7 +1370,7 @@ function resolveEffort(rawModelSettings, rawEffort, modelId, defaultEffort) {
       if (candidate) return candidate;
     }
   }
-  return isEffortLevel(rawEffort) ? rawEffort : defaultEffort;
+  return isEffortLevel(rawEffort) && defaultEffort !== "medium" ? rawEffort : defaultEffort;
 }
 async function getModelSettings(modelId) {
   const defaultEffort = getDefaultEffort(modelId);
@@ -1518,13 +1551,13 @@ var costWidget = {
 };
 
 // scripts/widgets/rate-limit.ts
-function renderRateLimit(data, ctx, labelKey) {
+function renderRateLimit(data, ctx, labelKey, detail = "") {
   if (data.isError) {
     return colorize(ICON.warning, getTheme().warning);
   }
   const { translations: t } = ctx;
   const color = getColorForPercent(data.utilization);
-  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}`;
+  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}${detail && ` ${detail}`}`;
   if (!data.resetsAt) return label;
   return `${label} (${formatTimeRemaining(data.resetsAt, t)})`;
 }
@@ -1536,8 +1569,8 @@ function getLimitData(limits, key) {
     resetsAt: limit.resets_at
   };
 }
-function shouldHideAnthropicLimits() {
-  return isZaiProvider();
+function shouldHideAnthropicLimits(ctx) {
+  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
 }
 function hasScopedWeeklyLimits(plan) {
   return plan !== "pro";
@@ -1546,7 +1579,7 @@ var rateLimit5hWidget = {
   id: "rateLimit5h",
   name: "5h Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     const { rateLimits } = ctx;
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
       return { utilization: 0, resetsAt: null, isError: true };
@@ -1561,7 +1594,7 @@ var rateLimit7dWidget = {
   id: "rateLimit7d",
   name: "7d Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     return getLimitData(ctx.rateLimits, "seven_day");
   },
   render(data, ctx) {
@@ -1572,7 +1605,7 @@ var rateLimit7dSonnetWidget = {
   id: "rateLimit7dSonnet",
   name: "7d Sonnet Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_sonnet");
   },
@@ -1584,12 +1617,30 @@ var rateLimit7dFableWidget = {
   id: "rateLimit7dFable",
   name: "7d Fable Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_fable");
   },
   render(data, ctx) {
     return renderRateLimit(data, ctx, "7d_fable");
+  }
+};
+var spendLimitWidget = {
+  id: "spendLimit",
+  name: "Spend Limit",
+  async getData(ctx) {
+    const limit = ctx.stdin.rate_limits?.spend_limit;
+    if (!limit || typeof limit.used_percentage !== "number") return null;
+    const { used_usd: usedUsd, limit_usd: limitUsd, resets_at: resetsAt } = limit;
+    return {
+      utilization: Math.round(limit.used_percentage),
+      resetsAt: resetsAt > 0 ? new Date(resetsAt * 1e3).toISOString() : null,
+      ...typeof usedUsd === "number" && typeof limitUsd === "number" ? { amount: { usedUsd, limitUsd } } : {}
+    };
+  },
+  render(data, ctx) {
+    const amount = data.amount && `${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`;
+    return renderRateLimit(data, ctx, "spend", amount);
   }
 };
 
@@ -1598,30 +1649,60 @@ import { basename, relative } from "path";
 
 // scripts/utils/git.ts
 import { execFile as execFile3 } from "child_process";
-function execGit(args, cwd, timeout) {
+import { createReadStream } from "fs";
+import { join as join4 } from "path";
+function execGit(args, cwd, timeout, maxBuffer) {
   return new Promise((resolve, reject) => {
     execFile3("git", ["--no-optional-locks", ...args], {
       cwd,
       encoding: "utf-8",
-      timeout
+      timeout,
+      maxBuffer
     }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
     });
   });
 }
-function countUntrackedLines(cwd, timeout) {
-  return new Promise((resolve) => {
-    execFile3(
-      "sh",
-      ["-c", "git --no-optional-locks ls-files --others --exclude-standard -z | xargs -0 cat 2>/dev/null | wc -l"],
-      { cwd, encoding: "utf-8", timeout },
-      (_error, stdout) => {
-        const match = stdout?.match(/(\d+)/);
-        resolve(match ? parseInt(match[1], 10) : 0);
+var COUNT_CONCURRENCY = 16;
+var LIST_MAX_BYTES = 64 * 1024 * 1024;
+var BINARY_SNIFF_BYTES = 8e3;
+var NEWLINE = 10;
+async function countTextLines(file, signal) {
+  let lines = 0;
+  let sniffed = false;
+  try {
+    for await (const chunk of createReadStream(file, { signal })) {
+      if (!sniffed) {
+        if (chunk.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return 0;
+        sniffed = true;
       }
-    );
-  });
+      for (let at = chunk.indexOf(NEWLINE); at !== -1; at = chunk.indexOf(NEWLINE, at + 1)) lines++;
+    }
+    return lines;
+  } catch {
+    return 0;
+  }
+}
+async function countUntrackedLines(cwd, timeout) {
+  const signal = AbortSignal.timeout(timeout);
+  let files;
+  try {
+    const out = await execGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, timeout, LIST_MAX_BYTES);
+    files = out.split("\0").filter(Boolean);
+  } catch {
+    return 0;
+  }
+  let total = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length && !signal.aborted) {
+      const lines = await countTextLines(join4(cwd, files[next++]), signal);
+      total += lines;
+    }
+  };
+  await Promise.all(Array.from({ length: COUNT_CONCURRENCY }, worker));
+  return total;
 }
 
 // scripts/widgets/project-info.ts
@@ -1745,7 +1826,7 @@ var projectInfoWidget = {
 
 // scripts/widgets/config-counts.ts
 import { readdir as readdir2, readFile as readFile4, stat as stat4 } from "fs/promises";
-import { join as join4 } from "path";
+import { join as join5 } from "path";
 var CONFIG_CACHE_TTL_MS = 3e4;
 var EMPTY_FS_COUNTS = { claudeMd: 0, agentsMd: 0, rules: 0, mcps: 0, hooks: 0 };
 var configCountsCache = null;
@@ -1770,25 +1851,25 @@ async function fileExists(path6) {
 }
 async function countClaudeMd(projectDir) {
   const [root, nested] = await Promise.all([
-    fileExists(join4(projectDir, "CLAUDE.md")),
-    fileExists(join4(projectDir, ".claude", "CLAUDE.md"))
+    fileExists(join5(projectDir, "CLAUDE.md")),
+    fileExists(join5(projectDir, ".claude", "CLAUDE.md"))
   ]);
   return (root ? 1 : 0) + (nested ? 1 : 0);
 }
 async function countAgentsMd(projectDir) {
   const [root, agentFiles] = await Promise.all([
-    fileExists(join4(projectDir, "AGENTS.md")),
-    countFiles(join4(projectDir, ".claude", "agents"), /\.md$/)
+    fileExists(join5(projectDir, "AGENTS.md")),
+    countFiles(join5(projectDir, ".claude", "agents"), /\.md$/)
   ]);
   return (root ? 1 : 0) + agentFiles;
 }
 async function countMcps(projectDir) {
   const homeDir = process.env.HOME || "";
   const mcpPaths = [
-    { path: join4(projectDir, ".claude", "mcp.json"), key: "mcpServers" },
+    { path: join5(projectDir, ".claude", "mcp.json"), key: "mcpServers" },
     // Global MCP config follows CLAUDE_CONFIG_DIR; the XDG path below does not.
     { path: getClaudeJsonPath(), key: "mcpServers" },
-    { path: join4(homeDir, ".config", "claude-code", "mcp.json"), key: "mcpServers" }
+    { path: join5(homeDir, ".config", "claude-code", "mcp.json"), key: "mcpServers" }
   ];
   const counts = await Promise.all(
     mcpPaths.map(async ({ path: path6, key }) => {
@@ -1817,13 +1898,13 @@ var configCountsWidget = {
       const fsData2 = configCountsCache.data ?? EMPTY_FS_COUNTS;
       return { ...fsData2, addedDirs };
     }
-    const claudeDir = join4(currentDir, ".claude");
+    const claudeDir = join5(currentDir, ".claude");
     const [claudeMd, agentsMd, rules, mcps, hooks] = await Promise.all([
       countClaudeMd(currentDir),
       countAgentsMd(currentDir),
-      countFiles(join4(claudeDir, "rules")),
+      countFiles(join5(claudeDir, "rules")),
       countMcps(currentDir),
-      countFiles(join4(claudeDir, "hooks"))
+      countFiles(join5(claudeDir, "hooks"))
     ]);
     const fsData = claudeMd === 0 && agentsMd === 0 && rules === 0 && mcps === 0 && hooks === 0 ? null : { claudeMd, agentsMd, rules, mcps, hooks };
     configCountsCache = {
@@ -1862,9 +1943,9 @@ var configCountsWidget = {
 
 // scripts/utils/session.ts
 import { readFile as readFile5, mkdir as mkdir2, open, readdir as readdir3, unlink as unlink2, stat as stat5 } from "fs/promises";
-import { join as join5 } from "path";
+import { join as join6 } from "path";
 import { homedir as homedir2 } from "os";
-var SESSION_DIR = join5(homedir2(), ".cache", "claude-dashboard", "sessions");
+var SESSION_DIR = join6(homedir2(), ".cache", "claude-dashboard", "sessions");
 var SESSION_MAX_AGE_SECONDS = 604800;
 var CLEANUP_INTERVAL_MS2 = 36e5;
 function isErrnoException(error, code) {
@@ -1894,7 +1975,7 @@ async function getSessionStartTime(sessionId) {
   }
 }
 async function getOrCreateSessionStartTimeImpl(safeSessionId) {
-  const sessionFile = join5(SESSION_DIR, `${safeSessionId}.json`);
+  const sessionFile = join6(SESSION_DIR, `${safeSessionId}.json`);
   try {
     const content = await readFile5(sessionFile, "utf-8");
     const data = JSON.parse(content);
@@ -1965,7 +2046,7 @@ async function cleanupExpiredSessions() {
     for (const file of files) {
       if (!file.endsWith(".json")) continue;
       try {
-        const filePath = join5(SESSION_DIR, file);
+        const filePath = join6(SESSION_DIR, file);
         const fileStat = await stat5(filePath);
         if (fileStat.mtimeMs < cutoffTime) {
           await unlink2(filePath);
@@ -4511,10 +4592,10 @@ var forecastWidget = {
 
 // scripts/utils/budget.ts
 import { readFile as readFile10, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
-import { join as join6 } from "path";
+import { join as join7 } from "path";
 import { homedir as homedir3 } from "os";
-var BUDGET_DIR = join6(homedir3(), ".cache", "claude-dashboard");
-var BUDGET_FILE = join6(BUDGET_DIR, "budget.json");
+var BUDGET_DIR = join7(homedir3(), ".cache", "claude-dashboard");
+var BUDGET_FILE = join7(BUDGET_DIR, "budget.json");
 var budgetCache = null;
 var dirEnsured = false;
 var pendingRecordDaily = null;
@@ -4750,7 +4831,7 @@ var todayCostWidget = {
 
 // scripts/utils/history-parser.ts
 import { open as open3, stat as stat10 } from "fs/promises";
-import { join as join7 } from "path";
+import { join as join8 } from "path";
 var CHUNK = 16 * 1024;
 function resolvePastedText(display, pastedContents) {
   if (!pastedContents) return display;
@@ -4762,7 +4843,7 @@ function resolvePastedText(display, pastedContents) {
 var historyCache = null;
 async function getLastUserPrompt(sessionId) {
   try {
-    const historyPath = join7(getClaudeConfigDir(), "history.jsonl");
+    const historyPath = join8(getClaudeConfigDir(), "history.jsonl");
     const fileStat = await stat10(historyPath);
     if (historyCache && historyCache.path === historyPath && historyCache.fileSize === fileStat.size) {
       const cached = historyCache.results.get(sessionId);
@@ -5078,6 +5159,7 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["rateLimit7d", rateLimit7dWidget],
   ["rateLimit7dSonnet", rateLimit7dSonnetWidget],
   ["rateLimit7dFable", rateLimit7dFableWidget],
+  ["spendLimit", spendLimitWidget],
   ["projectInfo", projectInfoWidget],
   ["configCounts", configCountsWidget],
   ["sessionDuration", sessionDurationWidget],
@@ -5227,12 +5309,12 @@ function customLines(value, isWidget) {
 
 // scripts/utils/subagents.ts
 import { readdir as readdir4, readFile as readFile12, stat as stat12 } from "fs/promises";
-import { join as join8 } from "path";
+import { join as join9 } from "path";
 var STALE_AFTER_MS = 10 * 60 * 1e3;
 var MAX_SUBAGENTS = 20;
 var META_SUFFIX = ".meta.json";
 function subagentsDir(transcriptPath) {
-  return join8(transcriptPath.replace(/\.jsonl$/, ""), "subagents");
+  return join9(transcriptPath.replace(/\.jsonl$/, ""), "subagents");
 }
 async function readMeta(path6) {
   try {
@@ -5244,8 +5326,8 @@ async function readMeta(path6) {
 }
 async function scanOne(dir, base, mtime, now) {
   const [meta, parsed] = await Promise.all([
-    readMeta(join8(dir, `${base}${META_SUFFIX}`)),
-    parseTranscript(join8(dir, `${base}.jsonl`))
+    readMeta(join9(dir, `${base}${META_SUFFIX}`)),
+    parseTranscript(join9(dir, `${base}.jsonl`))
   ]);
   if (!meta || !parsed) return null;
   let status = parsed.lastStopReason === "end_turn" ? "done" : "running";
@@ -5279,7 +5361,7 @@ async function listSubagents(transcriptPath, now = Date.now(), limit = MAX_SUBAG
   }
   const bases = files.filter((f) => f.endsWith(META_SUFFIX)).map((f) => f.slice(0, -META_SUFFIX.length));
   const withMtime = await Promise.all(
-    bases.map(async (base) => ({ base, mtime: (await stat12(join8(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
+    bases.map(async (base) => ({ base, mtime: (await stat12(join9(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
   );
   const recent = withMtime.filter((x) => x.mtime !== void 0).sort((a, b) => b.mtime - a.mtime).slice(0, limit);
   const scanned = await Promise.all(recent.map(({ base, mtime }) => scanOne(dir, base, mtime, now)));
@@ -5436,7 +5518,9 @@ function renderFiles(v, agents) {
 function renderTodos(v) {
   const { t, theme } = v;
   const items = extractTodoList(v.transcript);
-  if (items.length === 0) return emptyView(v, ICON.clipboard, t.todos, t.emptyTodos);
+  if (items.length === 0) {
+    return [...emptyView(v, ICON.clipboard, t.todos, t.emptyTodos), dim(v, `  ${t.emptyTodosHint}`)];
+  }
   const done = items.filter((i) => i.status === "completed").length;
   const lines = [header(v, ICON.clipboard, t.todos, `${done}/${items.length}`)];
   for (const item of items) {
@@ -5538,7 +5622,8 @@ var LIMIT_ROWS = [
   { id: "rateLimit5h", label: "5h" },
   { id: "rateLimit7d", label: "7d_all" },
   { id: "rateLimit7dSonnet", label: "7d_sonnet" },
-  { id: "rateLimit7dFable", label: "7d_fable" }
+  { id: "rateLimit7dFable", label: "7d_fable" },
+  { id: "spendLimit", label: "spend" }
 ];
 var OTHER_CLI_WIDGETS = ["codexUsage", "geminiUsage", "antigravityUsage", "zaiUsage"];
 var COST_WIDGETS = ["cost", "todayCost", "forecast", "budget"];
@@ -5658,7 +5743,7 @@ async function isBandActive(sessionId, now = Date.now(), dir = FILE_CACHE_DIR) {
 }
 
 // scripts/statusline.ts
-var CONFIG_PATH = join9(homedir5(), ".claude", "claude-dashboard.local.json");
+var CONFIG_PATH = join10(homedir5(), ".claude", "claude-dashboard.local.json");
 var configCache = null;
 async function readStdin() {
   try {
@@ -5758,7 +5843,9 @@ async function main() {
   }
   const stdinLimits = parseStdinRateLimits(stdin);
   let rateLimits;
-  if (!stdinLimits) {
+  if (hasNoSubscriptionQuota(stdin)) {
+    rateLimits = stdinLimits;
+  } else if (!stdinLimits) {
     rateLimits = await fetchUsageLimits(config.cache.ttlSeconds);
   } else if (hasScopedWeeklyLimits(config.plan)) {
     const apiLimits = await fetchUsageLimits(config.cache.ttlSeconds);

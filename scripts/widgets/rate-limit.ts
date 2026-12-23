@@ -9,23 +9,23 @@
  */
 
 import type { Widget } from './base.js';
-import type { Config, WidgetContext, RateLimitData, UsageLimits } from '../types.js';
+import type { Config, WidgetContext, RateLimitData, SpendLimitData, UsageLimits } from '../types.js';
 import { getColorForPercent, colorize, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
-import { formatTimeRemaining } from '../utils/formatters.js';
-import { isZaiProvider } from '../utils/provider.js';
+import { formatCost, formatTimeRemaining } from '../utils/formatters.js';
+import { hasNoSubscriptionQuota, isZaiProvider } from '../utils/provider.js';
 
-type LabelKey = '5h' | '7d_all' | '7d_sonnet' | '7d_fable';
+type LabelKey = '5h' | '7d_all' | '7d_sonnet' | '7d_fable' | 'spend';
 type LimitKey = keyof UsageLimits;
 
-function renderRateLimit(data: RateLimitData, ctx: WidgetContext, labelKey: LabelKey): string {
+function renderRateLimit(data: RateLimitData, ctx: WidgetContext, labelKey: LabelKey, detail = ''): string {
   if (data.isError) {
     return colorize(ICON.warning, getTheme().warning);
   }
 
   const { translations: t } = ctx;
   const color = getColorForPercent(data.utilization);
-  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}`;
+  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}${detail && ` ${detail}`}`;
 
   if (!data.resetsAt) return label;
   return `${label} (${formatTimeRemaining(data.resetsAt, t)})`;
@@ -42,10 +42,11 @@ function getLimitData(limits: UsageLimits | null | undefined, key: LimitKey): Ra
 }
 
 /**
- * Check if Anthropic rate limits should be hidden (z.ai uses different quota system)
+ * Check if the 5h/7d limits do not apply to this session: z.ai uses a different quota system,
+ * and API key, cloud provider and gateway sessions have no subscription window
  */
-function shouldHideAnthropicLimits(): boolean {
-  return isZaiProvider();
+function shouldHideAnthropicLimits(ctx: WidgetContext): boolean {
+  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
 }
 
 /**
@@ -63,7 +64,7 @@ export const rateLimit5hWidget: Widget<RateLimitData> = {
   name: '5h Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     const { rateLimits } = ctx;
     // Show warning if API failed (only in this widget to avoid duplicates)
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
@@ -86,7 +87,7 @@ export const rateLimit7dWidget: Widget<RateLimitData> = {
   name: '7d Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day');
   },
 
@@ -109,7 +110,7 @@ export const rateLimit7dSonnetWidget: Widget<RateLimitData> = {
   name: '7d Sonnet Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_sonnet');
   },
@@ -131,12 +132,38 @@ export const rateLimit7dFableWidget: Widget<RateLimitData> = {
   name: '7d Fable Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_fable');
   },
 
   render(data: RateLimitData, ctx: WidgetContext): string {
     return renderRateLimit(data, ctx, '7d_fable');
+  },
+};
+
+/**
+ * Claude apps gateway spend limit, from stdin only. Dollar figures reach stdin after the
+ * percentage does (and need Claude Code 2.1.284+), so the widget works without them.
+ */
+export const spendLimitWidget: Widget<SpendLimitData> = {
+  id: 'spendLimit',
+  name: 'Spend Limit',
+
+  async getData(ctx: WidgetContext): Promise<SpendLimitData | null> {
+    const limit = ctx.stdin.rate_limits?.spend_limit;
+    if (!limit || typeof limit.used_percentage !== 'number') return null;
+
+    const { used_usd: usedUsd, limit_usd: limitUsd, resets_at: resetsAt } = limit;
+    return {
+      utilization: Math.round(limit.used_percentage),
+      resetsAt: resetsAt > 0 ? new Date(resetsAt * 1000).toISOString() : null,
+      ...(typeof usedUsd === 'number' && typeof limitUsd === 'number' ? { amount: { usedUsd, limitUsd } } : {}),
+    };
+  },
+
+  render(data: SpendLimitData, ctx: WidgetContext): string {
+    const amount = data.amount && `${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`;
+    return renderRateLimit(data, ctx, 'spend', amount);
   },
 };

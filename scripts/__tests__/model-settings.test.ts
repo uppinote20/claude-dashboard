@@ -100,6 +100,21 @@ describe('model settings (getData)', () => {
     expect(await modelWidget.getData(onlyFast)).toMatchObject({ effortLevel: 'low', fastMode: false });
   });
 
+  it('should ignore the top-level effortLevel on models Claude Code ignores it for', async () => {
+    await writeFile(SETTINGS_FILE, JSON.stringify({
+      effortLevel: 'xhigh',
+      modelSettings: { 'claude-sonnet-5-6': { effortLevel: 'low' } },
+    }));
+
+    const { modelWidget } = await import('../widgets/model.js');
+    const effortFor = async (id: string) =>
+      (await modelWidget.getData({ stdin: { model: { id } } } as unknown as WidgetContext))?.effortLevel;
+
+    expect(await effortFor('claude-opus-5-6')).toBe('medium');
+    expect(await effortFor('claude-sonnet-5-6')).toBe('low');
+    expect(await effortFor('claude-opus-4-8')).toBe('xhigh');
+  });
+
   it('should ignore an unrecognized stdin effort.level and fall back to settings.json', async () => {
     await writeFile(SETTINGS_FILE, JSON.stringify({ effortLevel: 'low' }));
 

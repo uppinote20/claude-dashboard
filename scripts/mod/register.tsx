@@ -15,7 +15,7 @@ import en from '../../locales/en.json'
 import ko from '../../locales/ko.json'
 import { parseOutput, type Segment } from './ansi'
 import { PANE_VIEWS, resolvePaneCommand, resolveToggle, type PaneView } from './toggle'
-import { buildStdin, type ModRateLimit, type ModSnapshot } from './stdin-builder'
+import { buildStdin, type ModPromptCache, type ModRateLimit, type ModSnapshot } from './stdin-builder'
 import { isMissingExecutable, NODE_LOOKUP_SCRIPT, parseNodePath } from './node-path'
 
 const PANE = 'claude-dashboard'
@@ -50,6 +50,7 @@ interface Usage {
   context: { tokens?: number; window: number; percent?: number }
   rateLimits: readonly ModRateLimit[]
   cost?: { usd: number }
+  promptCache?: ModPromptCache
 }
 
 // Module state: a reload re-runs register and session.start, so starting over is fine.
@@ -251,6 +252,7 @@ function applyUsage(u: Usage) {
   snapshot.context = { tokens: u.context.tokens, window: u.context.window, percent: u.context.percent }
   snapshot.rateLimits = [...u.rateLimits]
   snapshot.costUsd = u.cost?.usd
+  snapshot.promptCache = u.promptCache
 }
 
 async function setPane($: EngineInterface, open: boolean) {
@@ -272,6 +274,8 @@ async function switchSession($: EngineInterface, sessionId: string) {
   bandCarriesOver = false
   if (isBandOn) await stopBand($)
   snapshot.sessionId = sessionId
+  // Unknown again until the new session's first turn.step; the renderer falls back to settings.
+  snapshot.effort = undefined
   // The view is session-scoped: the new session starts on the dashboard (the ticker follows).
   paneView = 'dashboard'
   // A failed read keeps the last value; the band must still be re-applied under the new id.
@@ -362,6 +366,19 @@ export function register(on: Parameters<Register>[0]) {
       await switchSession($, e.session_id)
     }
     return next(e)
+  })
+
+  // Watch only: the main loop's effort, which no $.session call reports. A subagent's step carries
+  // agentId. A turn's first step may land after a measure, so a change asks for its own refresh.
+  on('turn.step', async function* ($, e, next) {
+    if (!e.agentId) {
+      const effort = typeof e.effort === 'string' ? e.effort : undefined
+      if (effort !== snapshot.effort) {
+        snapshot.effort = effort
+        void requestRefresh($)
+      }
+    }
+    return yield* next(e)
   })
 
   on('session.measure', async ($, e, next) => {

@@ -67,6 +67,13 @@ describe('renderOverview', () => {
     expect(lines).toContainEqual(expect.stringMatching(/^ {2}7d /));
   });
 
+  it('draws the gateway spend limit instead of a warning', async () => {
+    const stdin = { ...MOCK_STDIN, rate_limits: { spend_limit: { used_percentage: 50, resets_at: 0 } } };
+    const lines = strip(await renderOverview({ ...ctx(null), stdin })).split('\n');
+    expect(lines).toContainEqual(expect.stringMatching(/^ {2}Spend {3}█{10}░{10} {2}50%$/));
+    expect(lines.some((l) => l.includes('⚠️'))).toBe(false);
+  });
+
   it('shows one warning row when rate limits could not be fetched', async () => {
     const lines = await render(null);
     expect(lines[0]).toMatch(/^ USAGE/);

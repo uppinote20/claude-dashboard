@@ -88,6 +88,13 @@ sidebar:
 - **표시 내용**: 7일 Fable 주간 사용량 한도. Max, Ultra 플랜에서 표시됩니다. 평면 필드가 아니라 API의 범용 `limits[]` 배열(`weekly_scoped` 항목)에서만 제공되므로, 계정에 Fable 한도가 없으면 위젯이 숨겨집니다.
 - **출력 예시**: `7d-F: 18%`
 
+### spendLimit
+
+- **ID**: `spendLimit`
+- **데이터 소스**: stdin (`rate_limits.spend_limit`)
+- **표시 내용**: Claude apps gateway의 지출 한도: 퍼센트, 보고된 금액, 리셋 카운트다운 (`rate_limits.spend_limit`, Claude Code ≥ 2.1.251). 그 외에는 숨김.
+- **출력 예시**: `지출: 63% $314.12/$500.00 (10일3시간)`
+
 ## Session
 
 ### sessionId
@@ -152,7 +159,7 @@ sidebar:
 
 - **ID**: `todoProgress`
 - **데이터 소스**: transcript (JSONL)
-- **표시 내용**: TODO 목록의 완료율. 현재 진행 중인 항목이 있으면 함께 표시합니다.
+- **표시 내용**: TODO 목록의 완료율. 현재 진행 중인 항목이 있으면 함께 표시합니다. 최신 모델은 할 일 도구가 기본으로 꺼져 있어(Claude Code ≥ 2.1.233) `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` 없이는 숨김.
 - **출력 예시**: `✓ 3/5`, `✓ 10/10 ✅`
 
 ## Analytics

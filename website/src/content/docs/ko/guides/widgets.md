@@ -23,10 +23,11 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 
 | 위젯 | ID | 설명 |
 |------|-----|------|
-| 5시간 제한 | `rateLimit5h` | 5시간 사용량 및 리셋 카운트다운. 인증된 Ultra 계정은 5시간 한도가 없어 숨김 |
+| 5시간 제한 | `rateLimit5h` | 5시간 사용량 및 리셋 카운트다운. 인증된 Ultra 계정은 5시간 한도가 없어 숨김. API 키·Bedrock/Vertex/Foundry·gateway 세션에서도 숨김 |
 | 7일 제한 | `rateLimit7d` | 7일 사용량 (Pro/Max/Ultra) |
 | 7일 Sonnet 제한 | `rateLimit7dSonnet` | 7일 Sonnet 사용량 (Max 전용) — ~2026-06 지원 중단: Sonnet 5 출시로 통합 주간 버킷에 병합, API가 null을 반환하는 동안 숨김 |
 | 7일 Fable 제한 | `rateLimit7dFable` | 7일 Fable 사용량 (Max/Ultra) — API `limits[]` 배열에서만 오는 Fable 전용 주간 한도, 계정에 Fable cap이 없으면 숨김 |
+| 지출 한도 | `spendLimit` | Claude apps gateway의 지출 한도: 퍼센트, 보고된 금액, 리셋 카운트다운 (`rate_limits.spend_limit`, Claude Code ≥ 2.1.251). 그 외에는 숨김 |
 
 ## Session
 
@@ -45,7 +46,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 |------|-----|------|
 | 도구 활동 | `toolActivity` | 실행 중/완료된 도구 및 대상 표시 (예: `Read(app.ts)`, `Bash(npm test)`) |
 | 에이전트 상태 | `agentStatus` | 서브에이전트 진행 상황 + 확인 가능한 경우 모델 표시 (예: `Explore(Opus)`) |
-| TODO 진행률 | `todoProgress` | TODO 완료율 |
+| TODO 진행률 | `todoProgress` | TODO 완료율. 최신 모델은 할 일 도구가 기본으로 꺼져 있어(Claude Code ≥ 2.1.233) `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` 없이는 숨김 |
 
 ## Analytics
 

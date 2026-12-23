@@ -14,6 +14,7 @@ var en_default = {
     "7d_all": "7d",
     "7d_sonnet": "7d-S",
     "7d_fable": "7d-F",
+    spend: "Spend",
     codex: "Codex",
     "1m": "1m"
   },
@@ -72,6 +73,7 @@ var en_default = {
     emptyAgents: "No subagents in this session",
     emptyFiles: "No files written yet",
     emptyTodos: "No todo list yet",
+    emptyTodosHint: "Newer models need CLAUDE_CODE_ENABLE_TODO_TOOLS=1",
     emptyErrors: "No failed tools",
     emptyBackground: "No background jobs",
     noTranscript: "Transcript not available yet",
@@ -123,6 +125,7 @@ var ko_default = {
     "7d_all": "7\uC77C",
     "7d_sonnet": "7\uC77C-S",
     "7d_fable": "7\uC77C-F",
+    spend: "\uC9C0\uCD9C",
     codex: "Codex",
     "1m": "1\uAC1C\uC6D4"
   },
@@ -181,6 +184,7 @@ var ko_default = {
     emptyAgents: "\uC774 \uC138\uC158\uC5D0 \uC11C\uBE0C\uC5D0\uC774\uC804\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyFiles: "\uC544\uC9C1 \uC218\uC815\uD55C \uD30C\uC77C\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyTodos: "\uC544\uC9C1 \uD560 \uC77C \uBAA9\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
+    emptyTodosHint: "\uCD5C\uC2E0 \uBAA8\uB378\uC740 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 \uD544\uC694",
     emptyErrors: "\uC2E4\uD328\uD55C \uB3C4\uAD6C\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
     emptyBackground: "\uBC31\uADF8\uB77C\uC6B4\uB4DC \uC791\uC5C5\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
     noTranscript: "\uC544\uC9C1 transcript\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4",
@@ -241,8 +245,7 @@ var BASIC_HEX = [
 var CUBE = [0, 95, 135, 175, 215, 255];
 var hex = (r, g, b) => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("")}`;
 function ansi256ToHex(n) {
-  if (n < 16)
-    return BASIC_HEX[n];
+  if (n < 16) return BASIC_HEX[n];
   if (n < 232) {
     const i = n - 16;
     return hex(CUBE[Math.floor(i / 36)], CUBE[Math.floor(i / 6) % 6], CUBE[i % 6]);
@@ -255,21 +258,15 @@ function applySgr(style, params) {
   let next = { ...style };
   for (let i = 0; i < codes.length; i++) {
     const c = codes[i];
-    if (c === 0)
-      next = {};
-    else if (c === 1)
-      next.bold = true;
-    else if (c === 2)
-      next.dim = true;
+    if (c === 0) next = {};
+    else if (c === 1) next.bold = true;
+    else if (c === 2) next.dim = true;
     else if (c === 22) {
       delete next.bold;
       delete next.dim;
-    } else if (c === 39)
-      delete next.color;
-    else if (c >= 30 && c <= 37)
-      next.color = BASIC_HEX[c - 30];
-    else if (c >= 90 && c <= 97)
-      next.color = BASIC_HEX[c - 90 + 8];
+    } else if (c === 39) delete next.color;
+    else if (c >= 30 && c <= 37) next.color = BASIC_HEX[c - 30];
+    else if (c >= 90 && c <= 97) next.color = BASIC_HEX[c - 90 + 8];
     else if (c === 38 && codes[i + 1] === 5) {
       next.color = ansi256ToHex(codes[i + 2]);
       i += 2;
@@ -288,8 +285,7 @@ var toText = (raw) => raw.replace(/\t/g, " ").replace(CONTROL, "");
 function parseOutput(stdout) {
   const lines = stdout.split("\n");
   const first = lines.findIndex((l) => l.length > 0);
-  if (first < 0)
-    return [];
+  if (first < 0) return [];
   const last = lines.findLastIndex((l) => l.length > 0);
   return lines.slice(first, last + 1).map((l) => l.length > 0 ? parseAnsi(l) : [{ text: " " }]);
 }
@@ -300,13 +296,11 @@ function parseAnsi(line) {
   let last = 0;
   const push = (raw) => {
     const text = toText(raw);
-    if (text)
-      out.push({ text, ...style });
+    if (text) out.push({ text, ...style });
   };
   for (const m of clean.matchAll(CSI)) {
     push(clean.slice(last, m.index));
-    if (m[2] === "m")
-      style = applySgr(style, m[1]);
+    if (m[2] === "m") style = applySgr(style, m[1]);
     last = m.index + m[0].length;
   }
   push(clean.slice(last));
@@ -316,12 +310,9 @@ function parseAnsi(line) {
 // scripts/mod/toggle.ts
 function resolveToggle(args, current) {
   const arg = args.trim().toLowerCase();
-  if (arg === "")
-    return !current;
-  if (arg === "on")
-    return true;
-  if (arg === "off")
-    return false;
+  if (arg === "") return !current;
+  if (arg === "on") return true;
+  if (arg === "off") return false;
   return null;
 }
 var PANE_VIEWS = ["dashboard", "turns", "agents", "files", "todos", "errors", "bg"];
@@ -330,8 +321,7 @@ function isPaneView(value) {
 }
 function resolvePaneCommand(args, isOpen, view) {
   const arg = args.trim().toLowerCase();
-  if (isPaneView(arg))
-    return { open: true, view: arg };
+  if (isPaneView(arg)) return { open: true, view: arg };
   const open = resolveToggle(arg, isOpen);
   return open === null ? null : { open, view };
 }
@@ -339,12 +329,10 @@ function resolvePaneCommand(args, isOpen, view) {
 // scripts/mod/stdin-builder.ts
 var MODEL_SCOPED = /opus|sonnet|fable/i;
 function windowForKind(kind) {
-  if (MODEL_SCOPED.test(kind))
-    return null;
-  if (/^(five_hour|5h|session)$/i.test(kind))
-    return "five_hour";
-  if (/^(seven_day|7d|weekly)$/i.test(kind))
-    return "seven_day";
+  if (MODEL_SCOPED.test(kind)) return null;
+  if (/^(five_hour|5h|session)$/i.test(kind)) return "five_hour";
+  if (/^(seven_day|7d|weekly)$/i.test(kind)) return "seven_day";
+  if (/^spend_limit$/i.test(kind)) return "spend_limit";
   return null;
 }
 function rateLimitsFrom(list) {
@@ -352,11 +340,21 @@ function rateLimitsFrom(list) {
   for (const rl of list) {
     const window = windowForKind(rl.kind);
     const resetsMs = rl.resetsAt ? Date.parse(rl.resetsAt) : NaN;
-    if (!window || Number.isNaN(resetsMs))
-      continue;
+    if (!window || Number.isNaN(resetsMs)) continue;
     out[window] = { used_percentage: rl.percentUsed, resets_at: Math.floor(resetsMs / 1e3) };
   }
   return Object.keys(out).length > 0 ? out : void 0;
+}
+function promptCacheFrom({ isWarm, expiresAt, ttl }, now) {
+  return {
+    // Ticker renders reuse the last reading, which may have expired since.
+    warm: isWarm && (expiresAt ?? 0) > now,
+    // The mod API has no such flag. A cache that was never written has no expiry, so the
+    // widgets stay hidden instead of showing a provider without caching as cold.
+    caching_observed: expiresAt !== void 0,
+    ttl,
+    expires_at: expiresAt === void 0 ? null : Math.floor(expiresAt / 1e3)
+  };
 }
 function buildStdin(s, now = Date.now()) {
   const percent = s.context?.percent ?? null;
@@ -377,13 +375,12 @@ function buildStdin(s, now = Date.now()) {
   if (s.startedAt !== void 0 && now >= s.startedAt) {
     stdin.cost.total_duration_ms = now - s.startedAt;
   }
-  if (s.version)
-    stdin.version = s.version;
-  if (s.transcriptPath)
-    stdin.transcript_path = s.transcriptPath;
+  if (s.version) stdin.version = s.version;
+  if (s.transcriptPath) stdin.transcript_path = s.transcriptPath;
+  if (s.effort) stdin.effort = { level: s.effort };
+  if (s.promptCache) stdin.prompt_cache = promptCacheFrom(s.promptCache, now);
   const rateLimits = rateLimitsFrom(s.rateLimits);
-  if (rateLimits)
-    stdin.rate_limits = rateLimits;
+  if (rateLimits) stdin.rate_limits = rateLimits;
   return stdin;
 }
 
@@ -419,8 +416,7 @@ function isNewer(a, b) {
 }
 function parseNodePath(stdout) {
   const paths = stdout.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("/"));
-  if (paths.length === 0)
-    return null;
+  if (paths.length === 0) return null;
   return paths.reduce((best, p) => isNewer(nvmVersion(p), nvmVersion(best)) ? p : best);
 }
 
@@ -435,8 +431,7 @@ var bandLines = atom({ plugin: "claude-dashboard", key: "bandLines" }, []);
 var BAND_SURFACES = /* @__PURE__ */ new Set(["terminal", "desktop"]);
 var cachedStrings = null;
 function strings() {
-  if (cachedStrings)
-    return cachedStrings;
+  if (cachedStrings) return cachedStrings;
   try {
     cachedStrings = (Intl.DateTimeFormat().resolvedOptions().locale.startsWith("ko") ? ko_default : en_default).mod;
   } catch {
@@ -469,12 +464,10 @@ async function runRenderer($, env) {
   try {
     return await $.process.run(argv(nodeCommand), init);
   } catch (err) {
-    if (nodeCommand !== "node" || !isMissingExecutable(err))
-      throw err;
+    if (nodeCommand !== "node" || !isMissingExecutable(err)) throw err;
     nodeLookup ??= lookUpNode($);
     const found = await nodeLookup;
-    if (!found)
-      throw err;
+    if (!found) throw err;
     nodeCommand = found;
     return await $.process.run(argv(found), init);
   }
@@ -500,8 +493,7 @@ async function canDrawBand($) {
   return surfaces.some((s) => BAND_SURFACES.has(s));
 }
 async function refreshPane($) {
-  if (!isPaneOpen)
-    return;
+  if (!isPaneOpen) return;
   const lines = await renderLines($, { CLAUDE_DASHBOARD_SURFACE: "pane", CLAUDE_DASHBOARD_PANE_VIEW: paneView });
   await update($, paneLines, keepOrWarn(lines));
 }
@@ -510,10 +502,8 @@ async function runBand($) {
   await update($, bandLines, keepOrWarn(lines));
 }
 async function refreshBand($) {
-  if (!isBandOn || !await canDrawBand($))
-    return;
-  if (!isBandOn)
-    return;
+  if (!isBandOn || !await canDrawBand($)) return;
+  if (!isBandOn) return;
   const run = runBand($);
   bandRuns.add(run);
   try {
@@ -585,16 +575,14 @@ function syncTicker($) {
   }
 }
 async function selectView($, view) {
-  if (view === paneView)
-    return;
+  if (view === paneView) return;
   paneView = view;
   syncTicker($);
   await requestRefresh($);
 }
 async function runPaneCommand($, args) {
   const cmd = resolvePaneCommand(args, isPaneOpen, paneView);
-  if (cmd === null)
-    return strings().paneUsage;
+  if (cmd === null) return strings().paneUsage;
   if (!cmd.open) {
     await setPane($, false);
     return strings().paneClosed;
@@ -609,15 +597,14 @@ async function runPaneCommand($, args) {
   return switched ? `${strings().paneViewSwitched} ${paneView}` : strings().paneOpened;
 }
 function applyUsage(u) {
-  if (u.startedAt !== void 0)
-    snapshot.startedAt = u.startedAt;
+  if (u.startedAt !== void 0) snapshot.startedAt = u.startedAt;
   snapshot.context = { tokens: u.context.tokens, window: u.context.window, percent: u.context.percent };
   snapshot.rateLimits = [...u.rateLimits];
   snapshot.costUsd = u.cost?.usd;
+  snapshot.promptCache = u.promptCache;
 }
 async function setPane($, open) {
-  if (open === isPaneOpen)
-    return;
+  if (open === isPaneOpen) return;
   isPaneOpen = open;
   if (open) {
     await $.ui.open({ id: PANE, title: strings().paneTitle });
@@ -625,25 +612,20 @@ async function setPane($, open) {
     await $.ui.close({ id: PANE });
   }
   syncTicker($);
-  if (open)
-    await requestRefresh($);
+  if (open) await requestRefresh($);
 }
 async function switchSession($, sessionId) {
   const wasBandOn = isBandOn || bandCarriesOver;
   bandCarriesOver = false;
-  if (isBandOn)
-    await stopBand($);
+  if (isBandOn) await stopBand($);
   snapshot.sessionId = sessionId;
+  snapshot.effort = void 0;
   paneView = "dashboard";
   const [usage, model] = await Promise.allSettled([$.session.usage(), $.session.model()]);
-  if (usage.status === "fulfilled")
-    applyUsage(usage.value);
-  else
-    $.ui.log(`${strings().renderFailed}: ${usage.reason.message}`);
-  if (model.status === "fulfilled")
-    snapshot.model = model.value;
-  else
-    $.ui.log(`${strings().renderFailed}: ${model.reason.message}`);
+  if (usage.status === "fulfilled") applyUsage(usage.value);
+  else $.ui.log(`${strings().renderFailed}: ${usage.reason.message}`);
+  if (model.status === "fulfilled") snapshot.model = model.value;
+  else $.ui.log(`${strings().renderFailed}: ${model.reason.message}`);
   if (wasBandOn || await bandDefault($)) {
     await setBand($, true);
   } else {
@@ -690,19 +672,26 @@ function register(on) {
       description: "Show the dashboard above the prompt instead of the statusLine (on|off, none toggles)",
       argumentHint: "[on|off]"
     });
-    if (await bandDefault($))
-      await setBand($, true);
+    if (await bandDefault($)) await setBand($, true);
     return next(e);
   });
   on("classic.SessionStart", async ($, e, next) => {
-    if (e.transcript_path)
-      snapshot.transcriptPath = e.transcript_path;
-    if (e.cwd)
-      snapshot.cwd = e.cwd;
+    if (e.transcript_path) snapshot.transcriptPath = e.transcript_path;
+    if (e.cwd) snapshot.cwd = e.cwd;
     if (e.session_id && snapshot.sessionId && e.session_id !== snapshot.sessionId) {
       await switchSession($, e.session_id);
     }
     return next(e);
+  });
+  on("turn.step", async function* ($, e, next) {
+    if (!e.agentId) {
+      const effort = typeof e.effort === "string" ? e.effort : void 0;
+      if (effort !== snapshot.effort) {
+        snapshot.effort = effort;
+        void requestRefresh($);
+      }
+    }
+    return yield* next(e);
   });
   on("session.measure", async ($, e, next) => {
     applyUsage(e);
@@ -724,8 +713,7 @@ function register(on) {
   });
   on("command.run", { command: "claude-dashboard-band" }, async ($, e) => {
     const on2 = resolveToggle(e.args, isBandOn);
-    if (on2 === null)
-      return { text: strings().bandUsage };
+    if (on2 === null) return { text: strings().bandUsage };
     await setBand($, on2);
     return { text: on2 ? strings().bandOn : strings().bandOff };
   });
@@ -735,11 +723,9 @@ function register(on) {
     return /* @__PURE__ */ h(Box, { flexDirection: "column" }, drawTabs($, Box, Text, Button), drawLines(Box, Text, lines));
   });
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
-    if (!isBandOn || !BAND_SURFACES.has(e.surface) || e.props.hasSurvey)
-      return next(e);
+    if (!isBandOn || !BAND_SURFACES.has(e.surface) || e.props.hasSurvey) return next(e);
     const lines = await read($, bandLines);
-    if (lines.length === 0)
-      return next(e);
+    if (lines.length === 0) return next(e);
     const { Box, Text } = $.ui.resolve(e);
     return drawLines(Box, Text, lines);
   });
@@ -749,8 +735,7 @@ function register(on) {
       await stopBand($);
       bandCarriesOver = continues;
     }
-    if (!continues)
-      isPaneOpen = false;
+    if (!continues) isPaneOpen = false;
     syncTicker($);
     return next(e);
   });

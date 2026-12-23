@@ -24,9 +24,20 @@ export interface ModSnapshot {
   costUsd?: number;
   /** Session start (epoch ms) from `$.session.usage().startedAt` */
   startedAt?: number;
+  /** Effort of the main loop's last request (`turn.step`); unknown before the first one */
+  effort?: string;
+  /** `$.session.usage().promptCache` (Claude Code ≥ 2.1.333); carries no hit ratio or miss count */
+  promptCache?: ModPromptCache;
 }
 
-type Window = 'five_hour' | 'seven_day';
+export interface ModPromptCache {
+  isWarm: boolean;
+  /** Epoch ms; stdin's `expires_at` is in seconds */
+  expiresAt?: number;
+  ttl?: string;
+}
+
+type Window = 'five_hour' | 'seven_day' | 'spend_limit';
 
 // Model-scoped weekly buckets (opus/sonnet/fable) are not the unified windows stdin carries.
 const MODEL_SCOPED = /opus|sonnet|fable/i;
@@ -35,6 +46,7 @@ export function windowForKind(kind: string): Window | null {
   if (MODEL_SCOPED.test(kind)) return null;
   if (/^(five_hour|5h|session)$/i.test(kind)) return 'five_hour';
   if (/^(seven_day|7d|weekly)$/i.test(kind)) return 'seven_day';
+  if (/^spend_limit$/i.test(kind)) return 'spend_limit';
   return null;
 }
 
@@ -47,6 +59,18 @@ function rateLimitsFrom(list: ModRateLimit[]): StdinInput['rate_limits'] {
     out[window] = { used_percentage: rl.percentUsed, resets_at: Math.floor(resetsMs / 1000) };
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function promptCacheFrom({ isWarm, expiresAt, ttl }: ModPromptCache, now: number): NonNullable<StdinInput['prompt_cache']> {
+  return {
+    // Ticker renders reuse the last reading, which may have expired since.
+    warm: isWarm && (expiresAt ?? 0) > now,
+    // The mod API has no such flag. A cache that was never written has no expiry, so the
+    // widgets stay hidden instead of showing a provider without caching as cold.
+    caching_observed: expiresAt !== undefined,
+    ttl,
+    expires_at: expiresAt === undefined ? null : Math.floor(expiresAt / 1000),
+  };
 }
 
 export function buildStdin(s: ModSnapshot, now: number = Date.now()): StdinInput {
@@ -72,6 +96,8 @@ export function buildStdin(s: ModSnapshot, now: number = Date.now()): StdinInput
   }
   if (s.version) stdin.version = s.version;
   if (s.transcriptPath) stdin.transcript_path = s.transcriptPath;
+  if (s.effort) stdin.effort = { level: s.effort };
+  if (s.promptCache) stdin.prompt_cache = promptCacheFrom(s.promptCache, now);
   const rateLimits = rateLimitsFrom(s.rateLimits);
   if (rateLimits) stdin.rate_limits = rateLimits;
   return stdin;
