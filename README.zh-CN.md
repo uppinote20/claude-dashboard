@@ -52,7 +52,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 
 ![Detailed](images/detailed.png)
 
-> 添加耗尽时间、配置计数、工具/代理状态、缓存命中、性能徽章、token 明细、预测、预算、Codex/Gemini/Antigravity 用量
+> 添加耗尽时间、配置计数、工具/智能体状态、缓存命中、性能徽章、token 明细、预测、预算、Codex/Gemini/Antigravity 用量
 
 多提供商支持：安装时自动检测 z.ai/ZHIPU、Codex、Gemini、Antigravity。
 
@@ -67,10 +67,11 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `contextUsage` | 仅 token 计数，例如 `306K/400K`（`context` 的子小部件）。分母是百分比所依据的窗口：自 Claude Code 2.1.336 起为自动压缩窗口，关闭自动压缩时为完整窗口 |
 | | `cost` | 会话费用（美元） |
 | | `projectInfo` | 目录 + git 分支（可点击 OSC8 链接）+ ahead/behind（↑↓），project_dir 的子路径，工作树指示器（🌳） |
-| **速率限制** | `rateLimit5h` | 5 小时速率限制及重置倒计时；已验证的 Ultra 账户隐藏此部件（无 5 小时限制） |
+| **速率限制** | `rateLimit5h` | 5 小时速率限制及重置倒计时；已验证的 Ultra 账户隐藏此部件（无 5 小时限制）；API 密钥、Bedrock/Vertex/Foundry 和网关会话中同样隐藏 |
 | | `rateLimit7d` | 7 天速率限制（Pro、Max 和 Ultra） |
 | | `rateLimit7dSonnet` | 7 天 Sonnet 限制（仅 Max）——已弃用，约 2026-06：Anthropic 在 Sonnet 5 发布时将其合并到统一的每周桶中，因此 API 返回 `null`，此部件保持隐藏，直到/除非该字段重新出现 |
 | | `rateLimit7dFable` | 7 天 Fable 限制（Max 和 Ultra） |
+| | `spendLimit` | Claude apps gateway 的支出限额：百分比、网关上报后的美元金额、重置倒计时（来自 `rate_limits.spend_limit`，Claude Code ≥ 2.1.251）；其他情况下隐藏 |
 | **会话** | `sessionId` | 会话 ID（短 8 位） |
 | | `sessionIdFull` | 会话 ID（完整 UUID） |
 | | `sessionName` | 来自 /rename 命令的会话名称 |
@@ -79,7 +80,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `configCounts` | CLAUDE.md、AGENTS.md、规则、MCP、钩子、+Dirs |
 | **活动** | `toolActivity` | 运行中/已完成的工具及其目标（例如 `Read(app.ts)`） |
 | | `agentStatus` | 子智能体进度及解析后的模型，例如 `Explore(Opus)`（来自 Agent 工具的 `model` 参数或 `CLAUDE_CODE_SUBAGENT_MODEL`） |
-| | `todoProgress` | 待办事项完成率 |
+| | `todoProgress` | 待办事项完成率。较新的模型默认不提供待办工具（Claude Code ≥ 2.1.233），因此除非设置 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`，否则保持隐藏 |
 | **分析** | `burnRate` | 每分钟 token 消耗量，会话平均值（输入 + 缓存写入 + 输出） |
 | | `cacheHit` | 缓存命中率百分比（最近一次请求） |
 | | `promptCache` | 会话提示缓存健康状态：♨️ 温热，及冷却前剩余时间 / ❄️ 冷，命中率，未命中次数，例如 `♨️ 4m 91% miss 2`（来自 `prompt_cache`，Claude Code ≥ 2.1.251）。温热→冷却的切换自动发生；设置 `statusLine.refreshInterval`（例如 `60`）以在空闲时保持分钟倒计时走动 |
@@ -124,7 +125,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 /claude-dashboard:setup normal en pro       # 2 行，英文，Pro 方案
 /claude-dashboard:setup detailed ko max     # 6 行，韩文，Max 方案
 
-# 自定义模式：控制小组件顺序和行组成
+# 自定义模式：控制小部件顺序和行组成
 # 格式："widget1,widget2,...|widget3,widget4,..."（| 分隔行）
 /claude-dashboard:setup custom auto max "model,context,cost|projectInfo,todoProgress"
 ```
@@ -139,11 +140,11 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 <details>
 <summary><strong>高级配置</strong></summary>
 
-**交互模式：** 不带参数运行 `/claude-dashboard:setup`。最适合预设选择；如需完全控制小组件，请使用直接模式或直接编辑 JSON 文件。
+**交互模式：** 不带参数运行 `/claude-dashboard:setup`。最适合预设选择；如需完全控制小部件，请使用直接模式或直接编辑 JSON 文件。
 
 **显示模式预设**（`zaiUsage` 和 `rateLimit*` 根据提供商互斥）：
 
-| 模式 | 行数 | 小组件 |
+| 模式 | 行数 | 小部件 |
 |------|-------|---------|
 | `compact` | 1 | model, context, cost, rateLimit5h/7d/7dSonnet, zaiUsage |
 | `normal` | 2 | + projectInfo, sessionId, sessionDuration, burnRate, todoProgress |
@@ -188,13 +189,13 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 
 **预算跟踪：** 设置 `"dailyBudget": 15` 以跟踪每日支出。达到 80% 时显示 ⚠️，达到 95% 时显示 🚨。
 
-**标签状态：** 通过 `"tagPatterns": ["v*", "release-*"]` 自定义 `tagStatus` 模式。默认为 `["v*"]`。当没有模式匹配可达标签时，该小组件会自动隐藏。
+**标签状态：** 通过 `"tagPatterns": ["v*", "release-*"]` 自定义 `tagStatus` 模式。默认为 `["v*"]`。当没有模式匹配可达标签时，该小部件会自动隐藏。
 
-**账户标签：** `account` 小组件（`u`）显示 OAuth 邮箱的本地部分；设置 `"accountLabels": { "you@example.com": "Personal" }` 以显示别名。因为配置在 `CLAUDE_CONFIG_DIR` 账户间共享，所以以邮箱为键。不在任何预设中。
+**账户标签：** `account` 小部件（`u`）显示 OAuth 邮箱的本地部分；设置 `"accountLabels": { "you@example.com": "Personal" }` 以显示别名。因为配置在 `CLAUDE_CONFIG_DIR` 账户间共享，所以以邮箱为键。不在任何预设中。
 
-**小组件切换：** 将小组件 ID 添加到 `disabledWidgets` 中，以在任何显示模式下隐藏它们。
+**小部件切换：** 将小部件 ID 添加到 `disabledWidgets` 中，以在任何显示模式下隐藏它们。
 
-**Mod 布局：** `modPane`（`/claude-dashboard-pane` 窗格；未设置时，其仪表盘标签会显示用量、上下文、费用和会话的分节概览）和 `modBand`（`/claude-dashboard-band` 带状区域，默认 = 你的状态行布局）接受显示模式名称（`compact` / `normal` / `detailed`）、像 `"MC$R|BDO"` 这样的预设字符串，或自定义小组件行，如 `[["model","context"],["sessionIdFull"]]`（与状态行的 `lines` 相同）。设置 `"modBandDefault": true` 可在会话开始时启用带状区域。参见 [Mods](#mods-pane--band)。
+**Mod 布局：** `modPane`（`/claude-dashboard-pane` 窗格；未设置时，其仪表盘标签会显示用量、上下文、费用和会话的分节概览）和 `modBand`（`/claude-dashboard-band` 条带，默认 = 你的状态栏布局）接受显示模式名称（`compact` / `normal` / `detailed`）、像 `"MC$R|BDO"` 这样的预设字符串，或自定义小部件行，如 `[["model","context"],["sessionIdFull"]]`（与状态栏的 `lines` 相同）。设置 `"modBandDefault": true` 可在会话开始时启用条带。参见 [模组](#模组窗格与条带)。
 
 **颜色图例：** 🟢 0-50% 安全 / 🟡 51-80% 警告 / 🔴 81-100% 临界
 
@@ -204,7 +205,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 
 ### `/claude-dashboard:setup`
 
-配置状态栏显示模式、语言和方案。参见 [配置](#configuration)。
+配置状态栏显示模式、语言和方案。参见 [配置](#配置)。
 
 ### `/claude-dashboard:check-usage`
 
@@ -257,11 +258,11 @@ claude-dashboard 同时以 Claude Code **模组**（函数钩子插件，早期�
 |------|-------|
 | `dashboard` | 分块概览（用量仪表、上下文、费用、会话；处于错误状态的其他 CLI 排除在外），或设置 `modPane` 时显示其小部件行（默认视图；每 60 秒刷新） |
 | `turns` | 每行一条用户提示词，最新在前（最近 20 条）：`#N HH:MM prompt elapsed ↑in ↓out 🔧tools 🤖agents`，表头附带每轮 token 走势图。斜杠命令显示为 `/name args`，shell 输入显示为 `!cmd`；技能主体、任务通知和命令输出排除。仅显示 token，不含 $ |
-| `agents` | 本次会话的子智能体（最近活跃的 20 个）：类型、真实模型、描述、耗时、工具数、当前运行工具。运行中排前，`✓` 已完成，`? 陈旧` = 已运行但 10 分钟内无对话记录写入 |
+| `agents` | 本次会话的子智能体（最近活跃的 20 个）：类型、真实模型、描述、耗时、工具数、当前运行工具。运行中排前，`✓` 已完成，`? stale` = 已运行但 10 分钟内无对话记录写入 |
 | `files` | 本次会话中由 Edit/Write/MultiEdit/NotebookEdit 写入的文件（仅成功结果，主线程 + 子智能体）：项目相对路径、数量、来源（`main`、`+N agents`）。最多 30 条 |
-| `todos` | 完整的 TodoWrite / 任务列表，含 ✓ / ▶ / ○ |
+| `todos` | 完整的 TodoWrite / 任务列表，含 ✓ / ▶ / ○。较新的模型默认不提供待办工具（Claude Code ≥ 2.1.233），因此除非设置 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`，否则列表为空 |
 | `errors` | 失败的工具调用，最新在前（15 条）：时间、`tool(target)`、首行错误信息；🚫 表示权限拒绝和阻塞 |
-| `bg` | `run_in_background` 的 Bash 任务和异步智能体，从启动到完成通知；运行中排前，若会话空闲 10 分钟且无完成通知则显示 `? 陈旧` |
+| `bg` | `run_in_background` 的 Bash 任务和异步智能体，从启动到完成通知；运行中排前，若会话空闲 10 分钟且无完成通知则显示 `? stale` |
 
 所选视图仅在本次会话中保留（新会话回到 `dashboard`）。非 dashboard 视图每 10 秒及每次会话测量时刷新。未包含：智能体团队/队友、桌面应用计划工具、每轮 $ 费用、点击跳转。
 
@@ -279,7 +280,7 @@ claude-dashboard 同时以 Claude Code **模组**（函数钩子插件，早期�
 - 主题、语言和 `disabledWidgets` 遵循你的常规配置。`cacheHit`、`tokenBreakdown` 和 `performance` 在窗格和条带中隐藏（模组 API 无按请求的缓存用量）。
 - 数据来自模组 API（上下文、速率限制、以及 Claude Code 推送的费用）和未修改的渲染器 `dist/index.js`，以子进程方式运行。
 
-## Troubleshooting
+## 故障排除
 
 <details>
 <summary><strong>状态栏未显示</strong></summary>
@@ -315,7 +316,7 @@ CLAUDE_CONFIG_DIR=~/.claude-max claude
 
 - 该变量必须是单个目录路径，并且必须导出到会话中。
 - 在 macOS 上，OAuth token 来自 Keychain，其中为所有账户保存了一个条目 — `CLAUDE_CONFIG_DIR` 分离 `settings.json` 和 `history.jsonl` 的读取，但速率限制 API 调用使用 Keychain 保存的任何 OAuth token。
-- `/claude-dashboard:setup` 和 `/claude-dashboard:update` 将状态栏注册到会话的配置目录（如果设置了 `$CLAUDE_CONFIG_DIR`，则使用它，否则使用 `~/.claude`）— 每个账户运行一次。仪表板自身的显示配置 `~/.claude/claude-dashboard.local.json` 在账户之间有意共享。
+- `/claude-dashboard:setup` 和 `/claude-dashboard:update` 将状态栏注册到会话的配置目录（如果设置了 `$CLAUDE_CONFIG_DIR`，则使用它，否则使用 `~/.claude`）— 每个账户运行一次。仪表盘自身的显示配置 `~/.claude/claude-dashboard.local.json` 在账户之间有意共享。
 
 </details>
 
@@ -344,13 +345,13 @@ rm -rf ~/.cache/claude-dashboard/
 
 </details>
 
-## Development
+## 开发
 
 ```bash
 npm install && npm run build
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+详情请参阅 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## Star 历史
 
