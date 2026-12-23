@@ -1,6 +1,6 @@
 /**
  * Lines Changed widget - displays uncommitted lines added/removed via git diff
- * Includes untracked (new) files in the added count
+ * Includes untracked (new) text files in the added count; binary files have no lines
  * @handbook 3.3-widget-data-sources
  * @handbook 3.7-widget-module-cache
  * @handbook 8.4-test-cache-reset
