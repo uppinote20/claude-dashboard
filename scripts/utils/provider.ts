@@ -37,7 +37,7 @@ export function isZaiProvider(): boolean {
 }
 
 /** Auth that bills per request, so the session has no 5h/7d subscription window. */
-const PER_REQUEST_AUTH_ENV = [
+export const PER_REQUEST_AUTH_ENV = [
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
   'CLAUDE_CODE_USE_FOUNDRY',

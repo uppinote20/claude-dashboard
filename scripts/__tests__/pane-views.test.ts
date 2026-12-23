@@ -163,6 +163,7 @@ describe('renderPaneView', () => {
   it('shows empty states and a missing transcript without throwing', async () => {
     await writeJsonl(SESSION, []);
     expect(strip(await render('errors'))).toContain('No failed tools');
+    expect(strip(await render('todos'))).toContain('CLAUDE_CODE_ENABLE_TODO_TOOLS=1');
     const { renderPaneView } = await import('../views/index.js');
     const noPath = { ...ctx(), stdin: { ...ctx().stdin, transcript_path: undefined } };
     expect(strip(await renderPaneView('turns', noPath, NOW))).toBe('Transcript not available yet');

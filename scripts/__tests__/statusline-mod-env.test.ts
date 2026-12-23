@@ -43,6 +43,11 @@ describe('renderer under mod env', () => {
     expect(run()).toContain('42%');
   });
 
+  it('warns on missing limits only when the session should have some', () => {
+    expect(run()).toContain('⚠️');
+    expect(run({ ANTHROPIC_API_KEY: 'test' })).not.toContain('⚠️');
+  });
+
   it('band render marks the session and still prints', () => {
     const out = run({ CLAUDE_DASHBOARD_MOD: '1', CLAUDE_DASHBOARD_BAND_SESSION: SID });
     expect(out).toContain('42%');

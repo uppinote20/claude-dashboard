@@ -61,15 +61,15 @@ function rateLimitsFrom(list: ModRateLimit[]): StdinInput['rate_limits'] {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function promptCacheFrom(cache: ModPromptCache, now: number): NonNullable<StdinInput['prompt_cache']> {
+function promptCacheFrom({ isWarm, expiresAt, ttl }: ModPromptCache, now: number): NonNullable<StdinInput['prompt_cache']> {
   return {
     // Ticker renders reuse the last reading, which may have expired since.
-    warm: cache.isWarm && cache.expiresAt !== undefined && cache.expiresAt > now,
+    warm: isWarm && (expiresAt ?? 0) > now,
     // The mod API has no such flag. A cache that was never written has no expiry, so the
     // widgets stay hidden instead of showing a provider without caching as cold.
-    caching_observed: cache.expiresAt !== undefined,
-    ttl: cache.ttl,
-    expires_at: cache.expiresAt === undefined ? null : Math.floor(cache.expiresAt / 1000),
+    caching_observed: expiresAt !== undefined,
+    ttl,
+    expires_at: expiresAt === undefined ? null : Math.floor(expiresAt / 1000),
   };
 }
 

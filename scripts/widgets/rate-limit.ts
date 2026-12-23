@@ -15,17 +15,17 @@ import { ICON } from '../utils/emoji.js';
 import { formatCost, formatTimeRemaining } from '../utils/formatters.js';
 import { hasNoSubscriptionQuota, isZaiProvider } from '../utils/provider.js';
 
-type LabelKey = '5h' | '7d_all' | '7d_sonnet' | '7d_fable';
+type LabelKey = '5h' | '7d_all' | '7d_sonnet' | '7d_fable' | 'spend';
 type LimitKey = keyof UsageLimits;
 
-function renderRateLimit(data: RateLimitData, ctx: WidgetContext, labelKey: LabelKey): string {
+function renderRateLimit(data: RateLimitData, ctx: WidgetContext, labelKey: LabelKey, detail = ''): string {
   if (data.isError) {
     return colorize(ICON.warning, getTheme().warning);
   }
 
   const { translations: t } = ctx;
   const color = getColorForPercent(data.utilization);
-  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}`;
+  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}${detail && ` ${detail}`}`;
 
   if (!data.resetsAt) return label;
   return `${label} (${formatTimeRemaining(data.resetsAt, t)})`;
@@ -42,10 +42,11 @@ function getLimitData(limits: UsageLimits | null | undefined, key: LimitKey): Ra
 }
 
 /**
- * Check if Anthropic rate limits should be hidden (z.ai uses different quota system)
+ * Check if the 5h/7d limits do not apply to this session: z.ai uses a different quota system,
+ * and API key, cloud provider and gateway sessions have no subscription window
  */
-function shouldHideAnthropicLimits(): boolean {
-  return isZaiProvider();
+function shouldHideAnthropicLimits(ctx: WidgetContext): boolean {
+  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
 }
 
 /**
@@ -63,12 +64,10 @@ export const rateLimit5hWidget: Widget<RateLimitData> = {
   name: '5h Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     const { rateLimits } = ctx;
     // Show warning if API failed (only in this widget to avoid duplicates)
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
-      // API key, cloud provider or gateway session: there is no window to fail on
-      if (hasNoSubscriptionQuota(ctx.stdin)) return null;
       return { utilization: 0, resetsAt: null, isError: true };
     }
     // A weekly window alone means no 5h limit (verified Ultra accounts), not a failure
@@ -88,7 +87,7 @@ export const rateLimit7dWidget: Widget<RateLimitData> = {
   name: '7d Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day');
   },
 
@@ -111,7 +110,7 @@ export const rateLimit7dSonnetWidget: Widget<RateLimitData> = {
   name: '7d Sonnet Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_sonnet');
   },
@@ -133,7 +132,7 @@ export const rateLimit7dFableWidget: Widget<RateLimitData> = {
   name: '7d Fable Rate Limit',
 
   async getData(ctx: WidgetContext): Promise<RateLimitData | null> {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, 'seven_day_fable');
   },
@@ -164,10 +163,7 @@ export const spendLimitWidget: Widget<SpendLimitData> = {
   },
 
   render(data: SpendLimitData, ctx: WidgetContext): string {
-    const { translations: t } = ctx;
-    const parts = [`${t.labels.spend}: ${colorize(`${data.utilization}%`, getColorForPercent(data.utilization))}`];
-    if (data.amount) parts.push(`${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`);
-    if (data.resetsAt) parts.push(`(${formatTimeRemaining(data.resetsAt, t)})`);
-    return parts.join(' ');
+    const amount = data.amount && `${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`;
+    return renderRateLimit(data, ctx, 'spend', amount);
   },
 };

@@ -51,21 +51,16 @@ interface ModelSettings {
   fastMode: boolean;
 }
 
-/** First version of each family that starts at medium effort instead of high. */
-const MEDIUM_DEFAULT_SINCE: Record<string, readonly [number, number]> = {
-  Fable: [5, 2],
-  Opus: [5, 5],
-  Sonnet: [5, 5],
-  Haiku: [5, 5],
+/** Default effort by family, newest first: the first entry at or below the model's version applies. */
+const DEFAULT_EFFORT: Record<string, ReadonlyArray<{ since: readonly [number, number]; effort: EffortLevel }>> = {
+  Fable: [{ since: [5, 2], effort: 'medium' }],
+  Opus: [
+    { since: [5, 5], effort: 'medium' },
+    { since: [4, 8], effort: 'high' },
+    { since: [4, 7], effort: 'xhigh' },
+  ],
+  Sonnet: [{ since: [5, 5], effort: 'medium' }],
 };
-
-function startsAtMedium(modelId: string): boolean {
-  const { family, version } = parseModelName(modelId);
-  const since = MEDIUM_DEFAULT_SINCE[family];
-  if (!since || !version) return false;
-  const [major, minor = 0] = version.split('.').map(Number);
-  return major > since[0] || (major === since[0] && minor >= since[1]);
-}
 
 /**
  * Claude Code's own default effort per model, used only when neither stdin, the
@@ -73,9 +68,13 @@ function startsAtMedium(modelId: string): boolean {
  * Source: "Adjust effort level" in code.claude.com/docs/en/model-config.
  */
 export function getDefaultEffort(modelId: string): EffortLevel {
-  if (startsAtMedium(modelId)) return 'medium';
   const { family, version } = parseModelName(modelId);
-  return family === 'Opus' && version === '4.7' ? 'xhigh' : 'high';
+  if (!version) return 'high';
+  const [major, minor = 0] = version.split('.').map(Number);
+  const match = DEFAULT_EFFORT[family]?.find(
+    ({ since }) => major > since[0] || (major === since[0] && minor >= since[1])
+  );
+  return match?.effort ?? 'high';
 }
 
 /** The validated `effortLevel` of one `modelSettings` entry, if it has one. */
@@ -90,9 +89,9 @@ function effortOf(perModel: unknown): EffortLevel | undefined {
  * `/effort` writes per-model values to `modelSettings[<model id>].effortLevel`
  * (the top-level `effortLevel` is the legacy global key and may hold a stale
  * value once per-model settings exist), so per-model wins, then top-level,
- * then the default. Claude Code ignores the user file's top-level key on the models
- * that start at medium, so it is skipped for them too. Within `modelSettings` an exact key wins over a
- * suffix-normalized match, mirroring Claude Code's own lookup order.
+ * then the default. Claude Code ignores the user file's top-level key on exactly the
+ * models that default to medium, so it is skipped for them too. Within `modelSettings`
+ * an exact key wins over a suffix-normalized match, mirroring Claude Code's own lookup order.
  */
 function resolveEffort(
   rawModelSettings: unknown,
@@ -111,7 +110,7 @@ function resolveEffort(
       if (candidate) return candidate;
     }
   }
-  return isEffortLevel(rawEffort) && !startsAtMedium(modelId) ? rawEffort : defaultEffort;
+  return isEffortLevel(rawEffort) && defaultEffort !== 'medium' ? rawEffort : defaultEffort;
 }
 
 async function getModelSettings(modelId: string): Promise<ModelSettings> {

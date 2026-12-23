@@ -1335,23 +1335,23 @@ var EFFORT_LEVELS = new Set(Object.keys(EFFORT_BADGE));
 function isEffortLevel(value) {
   return typeof value === "string" && EFFORT_LEVELS.has(value);
 }
-var MEDIUM_DEFAULT_SINCE = {
-  Fable: [5, 2],
-  Opus: [5, 5],
-  Sonnet: [5, 5],
-  Haiku: [5, 5]
+var DEFAULT_EFFORT = {
+  Fable: [{ since: [5, 2], effort: "medium" }],
+  Opus: [
+    { since: [5, 5], effort: "medium" },
+    { since: [4, 8], effort: "high" },
+    { since: [4, 7], effort: "xhigh" }
+  ],
+  Sonnet: [{ since: [5, 5], effort: "medium" }]
 };
-function startsAtMedium(modelId) {
-  const { family, version } = parseModelName(modelId);
-  const since = MEDIUM_DEFAULT_SINCE[family];
-  if (!since || !version) return false;
-  const [major, minor = 0] = version.split(".").map(Number);
-  return major > since[0] || major === since[0] && minor >= since[1];
-}
 function getDefaultEffort(modelId) {
-  if (startsAtMedium(modelId)) return "medium";
   const { family, version } = parseModelName(modelId);
-  return family === "Opus" && version === "4.7" ? "xhigh" : "high";
+  if (!version) return "high";
+  const [major, minor = 0] = version.split(".").map(Number);
+  const match = DEFAULT_EFFORT[family]?.find(
+    ({ since }) => major > since[0] || major === since[0] && minor >= since[1]
+  );
+  return match?.effort ?? "high";
 }
 function effortOf(perModel) {
   if (!perModel || typeof perModel !== "object") return void 0;
@@ -1370,7 +1370,7 @@ function resolveEffort(rawModelSettings, rawEffort, modelId, defaultEffort) {
       if (candidate) return candidate;
     }
   }
-  return isEffortLevel(rawEffort) && !startsAtMedium(modelId) ? rawEffort : defaultEffort;
+  return isEffortLevel(rawEffort) && defaultEffort !== "medium" ? rawEffort : defaultEffort;
 }
 async function getModelSettings(modelId) {
   const defaultEffort = getDefaultEffort(modelId);
@@ -1551,13 +1551,13 @@ var costWidget = {
 };
 
 // scripts/widgets/rate-limit.ts
-function renderRateLimit(data, ctx, labelKey) {
+function renderRateLimit(data, ctx, labelKey, detail = "") {
   if (data.isError) {
     return colorize(ICON.warning, getTheme().warning);
   }
   const { translations: t } = ctx;
   const color = getColorForPercent(data.utilization);
-  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}`;
+  const label = `${t.labels[labelKey]}: ${colorize(`${data.utilization}%`, color)}${detail && ` ${detail}`}`;
   if (!data.resetsAt) return label;
   return `${label} (${formatTimeRemaining(data.resetsAt, t)})`;
 }
@@ -1569,8 +1569,8 @@ function getLimitData(limits, key) {
     resetsAt: limit.resets_at
   };
 }
-function shouldHideAnthropicLimits() {
-  return isZaiProvider();
+function shouldHideAnthropicLimits(ctx) {
+  return isZaiProvider() || hasNoSubscriptionQuota(ctx.stdin);
 }
 function hasScopedWeeklyLimits(plan) {
   return plan !== "pro";
@@ -1579,10 +1579,9 @@ var rateLimit5hWidget = {
   id: "rateLimit5h",
   name: "5h Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     const { rateLimits } = ctx;
     if (!rateLimits?.five_hour && !rateLimits?.seven_day) {
-      if (hasNoSubscriptionQuota(ctx.stdin)) return null;
       return { utilization: 0, resetsAt: null, isError: true };
     }
     return getLimitData(rateLimits, "five_hour");
@@ -1595,7 +1594,7 @@ var rateLimit7dWidget = {
   id: "rateLimit7d",
   name: "7d Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     return getLimitData(ctx.rateLimits, "seven_day");
   },
   render(data, ctx) {
@@ -1606,7 +1605,7 @@ var rateLimit7dSonnetWidget = {
   id: "rateLimit7dSonnet",
   name: "7d Sonnet Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_sonnet");
   },
@@ -1618,7 +1617,7 @@ var rateLimit7dFableWidget = {
   id: "rateLimit7dFable",
   name: "7d Fable Rate Limit",
   async getData(ctx) {
-    if (shouldHideAnthropicLimits()) return null;
+    if (shouldHideAnthropicLimits(ctx)) return null;
     if (!hasScopedWeeklyLimits(ctx.config.plan)) return null;
     return getLimitData(ctx.rateLimits, "seven_day_fable");
   },
@@ -1640,11 +1639,8 @@ var spendLimitWidget = {
     };
   },
   render(data, ctx) {
-    const { translations: t } = ctx;
-    const parts = [`${t.labels.spend}: ${colorize(`${data.utilization}%`, getColorForPercent(data.utilization))}`];
-    if (data.amount) parts.push(`${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`);
-    if (data.resetsAt) parts.push(`(${formatTimeRemaining(data.resetsAt, t)})`);
-    return parts.join(" ");
+    const amount = data.amount && `${formatCost(data.amount.usedUsd)}/${formatCost(data.amount.limitUsd)}`;
+    return renderRateLimit(data, ctx, "spend", amount);
   }
 };
 

@@ -345,15 +345,15 @@ function rateLimitsFrom(list) {
   }
   return Object.keys(out).length > 0 ? out : void 0;
 }
-function promptCacheFrom(cache, now) {
+function promptCacheFrom({ isWarm, expiresAt, ttl }, now) {
   return {
     // Ticker renders reuse the last reading, which may have expired since.
-    warm: cache.isWarm && cache.expiresAt !== void 0 && cache.expiresAt > now,
+    warm: isWarm && (expiresAt ?? 0) > now,
     // The mod API has no such flag. A cache that was never written has no expiry, so the
     // widgets stay hidden instead of showing a provider without caching as cold.
-    caching_observed: cache.expiresAt !== void 0,
-    ttl: cache.ttl,
-    expires_at: cache.expiresAt === void 0 ? null : Math.floor(cache.expiresAt / 1e3)
+    caching_observed: expiresAt !== void 0,
+    ttl,
+    expires_at: expiresAt === void 0 ? null : Math.floor(expiresAt / 1e3)
   };
 }
 function buildStdin(s, now = Date.now()) {

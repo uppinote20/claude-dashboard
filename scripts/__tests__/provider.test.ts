@@ -3,7 +3,7 @@
  * @covers scripts/utils/provider.ts
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { hasNoSubscriptionQuota } from '../utils/provider.js';
+import { hasNoSubscriptionQuota, PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
 import type { StdinInput } from '../types.js';
 import { MOCK_STDIN } from './fixtures.js';
 
@@ -82,13 +82,9 @@ describe('provider', () => {
   describe('hasNoSubscriptionQuota', () => {
     const stdin = (rate_limits?: StdinInput['rate_limits']) => ({ ...MOCK_STDIN, rate_limits });
     const window = { used_percentage: 10, resets_at: 1 };
-    const AUTH_ENV = [
-      'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
-      'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
-    ];
 
     // Keep a contributor's own auth out of these tests
-    beforeEach(() => AUTH_ENV.forEach((name) => vi.stubEnv(name, '')));
+    beforeEach(() => PER_REQUEST_AUTH_ENV.forEach((name) => vi.stubEnv(name, '')));
     afterEach(() => vi.unstubAllEnvs());
 
     it('is false for a subscription session before its first response', () => {
@@ -99,7 +95,7 @@ describe('provider', () => {
       expect(hasNoSubscriptionQuota(stdin({ spend_limit: window }))).toBe(true);
     });
 
-    it.each(AUTH_ENV)('is true with %s set', (name) => {
+    it.each(PER_REQUEST_AUTH_ENV)('is true with %s set', (name) => {
       vi.stubEnv(name, '1');
       expect(hasNoSubscriptionQuota(stdin())).toBe(true);
     });
