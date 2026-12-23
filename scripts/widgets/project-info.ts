@@ -193,11 +193,7 @@ export const projectInfoWidget: Widget<ProjectInfoData> = {
         branchStr += ` ${indicators}`;
       }
 
-      // Apply OSC8 hyperlink when remote URL is available
-      const branchDisplay = data.remoteUrl
-        ? `(${osc8Link(data.remoteUrl, branchStr)})`
-        : `(${branchStr})`;
-      parts.push(colorize(branchDisplay, theme.branch));
+      parts.push(colorize(`(${osc8Link(data.remoteUrl, branchStr)})`, theme.branch));
     }
 
     // Worktree indicator (only in --worktree sessions)
