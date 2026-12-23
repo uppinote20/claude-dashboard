@@ -18,6 +18,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | `cost` | Session cost in USD |
 | `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath when CWD differs from project root, worktree indicator (🌳) |
+| `pullRequest` | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 
 ## Rate Limits
 

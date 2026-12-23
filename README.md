@@ -71,6 +71,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | | `cost` | Session cost in USD |
 | | `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath from project_dir, worktree indicator (🌳) |
+| | `pullRequest` | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | **Rate Limits** | `rateLimit5h` | 5-hour rate limit with reset countdown; hidden on verified Ultra accounts, which have no 5h limit; also hidden for API key, Bedrock/Vertex/Foundry and gateway sessions |
 | | `rateLimit7d` | 7-day rate limit (Pro, Max and Ultra) |
 | | `rateLimit7dSonnet` | 7-day Sonnet limit (Max only) — deprecated ~2026-06: Anthropic merged it into the unified weekly bucket at the Sonnet 5 launch, so the API returns `null` and the widget stays hidden until/unless the field returns |

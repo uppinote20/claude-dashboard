@@ -53,6 +53,7 @@ claude-dashboard/
 │   │   ├── cost.ts          # Cost widget
 │   │   ├── rate-limit.ts    # Rate limit widgets (5h, 7d)
 │   │   ├── project-info.ts  # Project info widget
+│   │   ├── pull-request.ts  # Pull request widget
 │   │   ├── config-counts.ts # Config counts widget
 │   │   ├── session-duration.ts # Session duration widget
 │   │   ├── tool-activity.ts # Tool activity widget
@@ -186,6 +187,7 @@ interface Widget<T extends WidgetData> {
 | `rateLimit7dFable` | API | 7-day Fable limit (Max/Ultra) |
 | `spendLimit` | stdin | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
 | `projectInfo` | stdin + git | Directory + branch + ahead/behind (↑↓), subpath when CWD differs from project_dir, worktree indicator |
+| `pullRequest` | stdin | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | `configCounts` | filesystem + stdin | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs |
 | `sessionDuration` | file | Session duration |
 | `toolActivity` | transcript | Tool tracking with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
@@ -284,7 +286,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `w` | promptCacheState | `h` | promptCacheHit |
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
 | `u` | account | `s` | spendLimit |
-| `r` | pace | | |
+| `r` | pace | `o` | pullRequest |
 
 ### Theme System
 

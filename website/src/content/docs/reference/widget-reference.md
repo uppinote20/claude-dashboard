@@ -88,6 +88,21 @@ $0.03
 📁 my-project (main) 🌳 wt:feature-branch
 ```
 
+### pullRequest
+
+| Property | Value |
+|----------|-------|
+| **Widget ID** | `pullRequest` |
+| **Data Source** | stdin (`pr`, Claude Code ≥ 2.1.145) |
+| **Description** | Shows the open pull request of the current branch as a clickable OSC8 link, with its review state: ✓ approved, ✗ changes requested, ○ pending, or draft. GitLab merge requests show as `MR !N` (Claude Code ≥ 2.1.234), where ✓ means mergeable. Hidden without an open PR, once it merges or closes, and in the mod pane and band, whose API carries no PR. Not in any preset; opt in with `o`. |
+
+**Example output:**
+```
+PR #1234 ✓
+PR #1234 draft
+MR !56 ○
+```
+
 ## Rate Limit Widgets
 
 ### rateLimit5h
