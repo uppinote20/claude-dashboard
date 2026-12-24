@@ -7,17 +7,16 @@
  * then add that delta to the daily total. This prevents double-counting when the
  * status line runs multiple times per session.
  * @handbook 3.3-widget-data-sources
+ * @handbook 4.7-cross-process-file-cache
  * @tested scripts/__tests__/widgets.test.ts
  * @tested scripts/__tests__/budget.test.ts
  */
 
-import { readFile, mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
+import { readFile } from 'fs/promises';
 import { debugLog } from './debug.js';
+import { fileCachePath, writeAtomic } from './file-cache.js';
 
-const BUDGET_DIR = join(homedir(), '.cache', 'claude-dashboard');
-const BUDGET_FILE = join(BUDGET_DIR, 'budget.json');
+const BUDGET_FILE = fileCachePath('budget.json');
 
 interface BudgetState {
   /** Local date (YYYY-MM-DD) of the current tracking day */
@@ -32,9 +31,6 @@ interface BudgetState {
  * In-memory cache to avoid repeated file I/O within a single process
  */
 let budgetCache: BudgetState | null = null;
-
-/** Track whether BUDGET_DIR has been created */
-let dirEnsured = false;
 
 /** Deduplicate concurrent calls within the same render cycle */
 let pendingRecordDaily: Promise<number> | null = null;
@@ -90,11 +86,7 @@ async function loadBudgetState(): Promise<BudgetState> {
  */
 async function saveBudgetState(state: BudgetState): Promise<void> {
   try {
-    if (!dirEnsured) {
-      await mkdir(BUDGET_DIR, { recursive: true });
-      dirEnsured = true;
-    }
-    await writeFile(BUDGET_FILE, JSON.stringify(state), 'utf-8');
+    await writeAtomic(BUDGET_FILE, JSON.stringify(state));
     budgetCache = state;
   } catch (error) {
     debugLog('budget', 'Failed to save budget state', error);

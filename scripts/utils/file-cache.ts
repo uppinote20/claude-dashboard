@@ -13,7 +13,8 @@
  * @handbook 4.7-cross-process-file-cache
  * @tested scripts/__tests__/file-cache.test.ts
  */
-import { readFile, writeFile, mkdir, readdir, stat, unlink } from 'fs/promises';
+import { randomUUID } from 'crypto';
+import { readFile, rename, writeFile, mkdir, readdir, stat, unlink } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { debugLog } from './debug.js';
@@ -43,7 +44,8 @@ const CLEANUP_INTERVAL_MS = 3_600_000;
  * so accumulation does not silently outlast the TTL window.
  *
  * Files that don't match any prefix (e.g., `codex-model-cache.json`) are
- * left alone — they have their own invalidation rules.
+ * left alone — they have their own invalidation rules. Only leftover `.tmp`
+ * files go whatever their name.
  */
 const CLEANABLE_PREFIXES = [
   'cache-',
@@ -98,23 +100,28 @@ export async function loadFileCache<T>(
 }
 
 /**
+ * Write a file aside and rename it into place, so another process never reads half of it.
+ * The parent directory is created with 0o700.
+ */
+export async function writeAtomic(file: string, text: string, mode: number = 0o600): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const partial = `${file}.${randomUUID()}.tmp`;
+  await writeFile(partial, text, { mode });
+  await rename(partial, file);
+}
+
+/**
  * Write cached data to disk. Best-effort: errors are swallowed and debug-logged
- * so a misconfigured filesystem never breaks the caller. The parent directory
- * is created with 0o700 and the file with 0o600 by default. Triggers a
+ * so a misconfigured filesystem never breaks the caller. Triggers a
  * fire-and-forget cleanup sweep (in-process throttled to hourly).
  */
 export async function saveFileCache<T>(
   cacheFile: string,
   data: T,
-  mode: number = 0o600
+  mode?: number
 ): Promise<void> {
   try {
-    await mkdir(path.dirname(cacheFile), { recursive: true, mode: 0o700 });
-    await writeFile(
-      cacheFile,
-      JSON.stringify({ data, timestamp: Date.now() }),
-      { mode }
-    );
+    await writeAtomic(cacheFile, JSON.stringify({ data, timestamp: Date.now() }), mode);
   } catch (err) {
     debugLog('file-cache', `save failed for ${cacheFile}`, err);
   }
@@ -122,7 +129,8 @@ export async function saveFileCache<T>(
 }
 
 /**
- * Remove expired cache files for all known cleanable prefixes.
+ * Remove expired cache files for all known cleanable prefixes, and what writes that
+ * were cut short left behind.
  * Throttled to once per `CLEANUP_INTERVAL_MS` per process to avoid
  * repeated readdir syscalls. Safe to call concurrently — first call wins.
  *
@@ -137,8 +145,8 @@ export async function cleanupExpiredCache(cacheDir: string = FILE_CACHE_DIR): Pr
   try {
     const files = await readdir(cacheDir);
     for (const file of files) {
-      if (!file.endsWith('.json')) continue;
-      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p))) continue;
+      const isCache = file.endsWith('.json') && CLEANABLE_PREFIXES.some((p) => file.startsWith(p));
+      if (!isCache && !file.endsWith('.tmp')) continue;
 
       const filePath = path.join(cacheDir, file);
       try {
