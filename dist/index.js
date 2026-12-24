@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // scripts/statusline.ts
-import { readFile as readFile13, stat as stat14 } from "fs/promises";
+import { readFile as readFile14, stat as stat14 } from "fs/promises";
 import { join as join10 } from "path";
 import { homedir as homedir5 } from "os";
 
@@ -36,6 +36,7 @@ var PRESET_CHAR_MAP = {
   f: "rateLimit7dFable",
   s: "spendLimit",
   P: "projectInfo",
+  o: "pullRequest",
   I: "sessionId",
   D: "sessionDuration",
   T: "toolActivity",
@@ -538,14 +539,14 @@ async function getCredentials() {
   }
 }
 function execKeychainAsync() {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve2, reject) => {
     execFile(
       "security",
       ["find-generic-password", "-s", "Claude Code-credentials", "-w"],
       { encoding: "utf-8", timeout: 3e3 },
       (error, stdout) => {
         if (error) reject(error);
-        else resolve(stdout.trim());
+        else resolve2(stdout.trim());
       }
     );
   });
@@ -627,7 +628,8 @@ var CLEANABLE_PREFIXES = [
   "zai-usage-",
   "transcript-",
   "band-",
-  "account-"
+  "account-",
+  "git-"
 ];
 var lastCleanupTime = 0;
 function fileCachePath(name) {
@@ -773,7 +775,7 @@ async function makeRequest(token) {
   }
 }
 async function makeRequestViaCurl(token) {
-  return new Promise((resolve) => {
+  return new Promise((resolve2) => {
     const child = execFile2(
       "curl",
       [
@@ -794,7 +796,7 @@ async function makeRequestViaCurl(token) {
       (error, stdout) => {
         if (error) {
           debugLog("api", "curl fallback failed", error);
-          resolve(null);
+          resolve2(null);
           return;
         }
         try {
@@ -802,14 +804,14 @@ async function makeRequestViaCurl(token) {
           const statusCode = parseInt(lines[lines.length - 1], 10);
           const body = lines.slice(0, -1).join("\n");
           const data = JSON.parse(body);
-          resolve({ ok: statusCode >= 200 && statusCode < 300, status: statusCode, data });
+          resolve2({ ok: statusCode >= 200 && statusCode < 300, status: statusCode, data });
         } catch {
           debugLog("api", "curl response parse failed");
-          resolve(null);
+          resolve2(null);
         }
       }
     );
-    child.on("error", () => resolve(null));
+    child.on("error", () => resolve2(null));
   });
 }
 async function fetchFromApi(token, tokenHash) {
@@ -936,6 +938,7 @@ var en_default = {
     cacheMiss: "miss",
     toLimit: "to",
     pace: "Pace",
+    draft: "draft",
     forecast: "Forecast",
     budget: "Budget",
     performance: "Perf",
@@ -1048,6 +1051,7 @@ var ko_default = {
     cacheMiss: "miss",
     toLimit: "\uD6C4",
     pace: "\uD398\uC774\uC2A4",
+    draft: "\uCD08\uC548",
     forecast: "\uC608\uCE21",
     budget: "\uC608\uC0B0",
     performance: "\uC131\uB2A5",
@@ -1267,7 +1271,13 @@ function formatWindowLabel(windowSeconds, fallback, t) {
   return `${Math.max(1, Math.round(windowSeconds / MINUTE))}${t.time.minutes}`;
 }
 function osc8Link(url, text) {
-  return `\x1B]8;;${url}\x1B\\${text}\x1B]8;;\x1B\\`;
+  try {
+    const { protocol, href } = new URL(url ?? "");
+    if (protocol !== "https:" && protocol !== "http:") return text;
+    return `\x1B]8;;${href}\x1B\\${text}\x1B]8;;\x1B\\`;
+  } catch {
+    return text;
+  }
 }
 var SPARK_BARS = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 function sparkline(values) {
@@ -1653,19 +1663,62 @@ import { basename, relative } from "path";
 // scripts/utils/git.ts
 import { execFile as execFile3 } from "child_process";
 import { createReadStream } from "fs";
-import { join as join4 } from "path";
+import { readFile as readFile4, realpath } from "fs/promises";
+import { dirname, join as join4, resolve } from "path";
+var GitNoAnswer = class extends Error {
+};
 function execGit(args, cwd, timeout, maxBuffer) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve2, reject) => {
     execFile3("git", ["--no-optional-locks", ...args], {
       cwd,
       encoding: "utf-8",
       timeout,
       maxBuffer
     }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(stdout);
+      if (!error) resolve2(stdout);
+      else reject(typeof error.code === "number" ? error : new GitNoAnswer(error.message));
     });
   });
+}
+var readText = (path6) => readFile4(path6, "utf-8").then((text) => text.trim(), () => null);
+async function readHead(cwd) {
+  if (process.env.GIT_DIR) return null;
+  let dir = await realpath(cwd).catch(() => null);
+  while (dir) {
+    const dotGit = join4(dir, ".git");
+    const head = await readText(join4(dotGit, "HEAD"));
+    if (head !== null) return head;
+    const target = (await readText(dotGit))?.match(/^gitdir: (.+)$/m)?.[1];
+    if (target) return readText(resolve(dir, target, "HEAD"));
+    const parent = dirname(dir);
+    dir = parent === dir ? null : parent;
+  }
+  return null;
+}
+var DETACHED_HEAD = /^[0-9a-f]{40,64}$/;
+var BRANCH_HEAD = /^ref: refs\/heads\/(?!\.)([^\x00-\x20\x7f~^:?*[\\]+)$/;
+function branchFromHead(head) {
+  if (head === null) return void 0;
+  return DETACHED_HEAD.test(head) ? "HEAD" : head.match(BRANCH_HEAD)?.[1];
+}
+async function remember(file, answer) {
+  const saved = await loadFileCache(file, STALE_CACHE_TTL_SECONDS / 2);
+  if (saved && JSON.stringify(saved.data) === JSON.stringify(answer)) return;
+  await saveFileCache(file, answer);
+}
+async function lastKnown(what, cwd, ask) {
+  const head = await readHead(cwd);
+  const file = branchFromHead(head) && fileCachePath(`git-${hashToken([cwd, head, what].join("\0"))}.json`);
+  let answer = null;
+  try {
+    answer = await ask();
+  } catch (error) {
+    if (error instanceof GitNoAnswer) {
+      return file ? (await loadFileCache(file, STALE_CACHE_TTL_SECONDS))?.data ?? null : null;
+    }
+  }
+  if (file) await remember(file, answer);
+  return answer;
 }
 var COUNT_CONCURRENCY = 16;
 var LIST_MAX_BYTES = 64 * 1024 * 1024;
@@ -1689,29 +1742,30 @@ async function countTextLines(file, signal) {
 }
 async function countUntrackedLines(cwd, timeout) {
   const signal = AbortSignal.timeout(timeout);
-  let files;
-  try {
-    const out = await execGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, timeout, LIST_MAX_BYTES);
-    files = out.split("\0").filter(Boolean);
-  } catch {
-    return 0;
-  }
   let total = 0;
-  let next = 0;
-  const worker = async () => {
-    while (next < files.length && !signal.aborted) {
-      const lines = await countTextLines(join4(cwd, files[next++]), signal);
-      total += lines;
-    }
+  const count = async () => {
+    const out = await execGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, timeout, LIST_MAX_BYTES);
+    const files = out.split("\0").filter(Boolean);
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length && !signal.aborted) {
+        const lines = await countTextLines(join4(cwd, files[next++]), signal);
+        total += lines;
+      }
+    };
+    await Promise.all(Array.from({ length: COUNT_CONCURRENCY }, worker));
+    if (signal.aborted) throw new GitNoAnswer("timed out");
+    return total;
   };
-  await Promise.all(Array.from({ length: COUNT_CONCURRENCY }, worker));
-  return total;
+  return await lastKnown("untracked-lines", cwd, count) ?? total;
 }
 
 // scripts/widgets/project-info.ts
 var GIT_CACHE_TTL_MS = 5e3;
 var gitCache = null;
 async function getGitBranch(cwd) {
+  const branch = branchFromHead(await readHead(cwd));
+  if (branch) return branch;
   try {
     const result = await execGit(["rev-parse", "--abbrev-ref", "HEAD"], cwd, 500);
     return result.trim() || void 0;
@@ -1720,35 +1774,29 @@ async function getGitBranch(cwd) {
   }
 }
 async function isGitDirty(cwd) {
-  try {
+  const dirty = await lastKnown("dirty", cwd, async () => {
     const result = await execGit(["status", "--porcelain"], cwd, 1e3);
     return result.trim().length > 0;
-  } catch {
-    return false;
-  }
+  });
+  return dirty ?? false;
 }
-async function getAheadBehind(cwd) {
-  try {
+function getAheadBehind(cwd) {
+  return lastKnown("ahead-behind", cwd, async () => {
     const result = await execGit(["rev-list", "--left-right", "--count", "@{u}...HEAD"], cwd, 500);
     const parts = result.trim().split(/\s+/);
-    if (parts.length === 2) {
-      return {
-        behind: parseInt(parts[0], 10) || 0,
-        ahead: parseInt(parts[1], 10) || 0
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+    if (parts.length !== 2) return null;
+    return {
+      behind: parseInt(parts[0], 10) || 0,
+      ahead: parseInt(parts[1], 10) || 0
+    };
+  });
 }
 async function getGitRemoteUrl(cwd) {
-  try {
+  const url = await lastKnown("remote-url", cwd, async () => {
     const result = await execGit(["remote", "get-url", "origin"], cwd, 500);
-    return normalizeGitUrl(result.trim()) || void 0;
-  } catch {
-    return void 0;
-  }
+    return normalizeGitUrl(result.trim());
+  });
+  return url ?? void 0;
 }
 function normalizeGitUrl(url) {
   const sshMatch = url.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?$/);
@@ -1817,8 +1865,7 @@ var projectInfoWidget = {
       if (indicators) {
         branchStr += ` ${indicators}`;
       }
-      const branchDisplay = data.remoteUrl ? `(${osc8Link(data.remoteUrl, branchStr)})` : `(${branchStr})`;
-      parts.push(colorize(branchDisplay, theme.branch));
+      parts.push(colorize(`(${osc8Link(data.remoteUrl, branchStr)})`, theme.branch));
     }
     if (data.worktreeName) {
       parts.push(colorize(`${ICON.tree} wt:${data.worktreeName}`, theme.info));
@@ -1827,8 +1874,36 @@ var projectInfoWidget = {
   }
 };
 
+// scripts/widgets/pull-request.ts
+var STATES = /* @__PURE__ */ new Map([
+  ["approved", { color: "safe", mark: () => "\u2713" }],
+  ["changes_requested", { color: "danger", mark: () => "\u2717" }],
+  ["pending", { color: "warning", mark: () => "\u25CB" }],
+  ["draft", { color: "secondary", mark: (t) => t.widgets.draft }]
+]);
+var pullRequestWidget = {
+  id: "pullRequest",
+  name: "Pull Request",
+  async getData(ctx) {
+    const { pr } = ctx.stdin;
+    if (!pr || !Number.isInteger(pr.number)) return null;
+    return {
+      label: pr.kind === "mr" ? `MR !${pr.number}` : `PR #${pr.number}`,
+      url: pr.url,
+      reviewState: pr.review_state
+    };
+  },
+  render(data, ctx) {
+    const theme = getTheme();
+    const link = osc8Link(data.url, data.label);
+    const state = STATES.get(data.reviewState);
+    if (!state) return colorize(link, theme.info);
+    return colorize(`${link} ${state.mark(ctx.translations)}`, theme[state.color]);
+  }
+};
+
 // scripts/widgets/config-counts.ts
-import { readdir as readdir2, readFile as readFile4, stat as stat4 } from "fs/promises";
+import { readdir as readdir2, readFile as readFile5, stat as stat4 } from "fs/promises";
 import { join as join5 } from "path";
 var CONFIG_CACHE_TTL_MS = 3e4;
 var EMPTY_FS_COUNTS = { claudeMd: 0, agentsMd: 0, rules: 0, mcps: 0, hooks: 0 };
@@ -1877,7 +1952,7 @@ async function countMcps(projectDir) {
   const counts = await Promise.all(
     mcpPaths.map(async ({ path: path6, key }) => {
       try {
-        const content = await readFile4(path6, "utf-8");
+        const content = await readFile5(path6, "utf-8");
         const config = JSON.parse(content);
         return Object.keys(config[key] || {}).length;
       } catch {
@@ -1945,7 +2020,7 @@ var configCountsWidget = {
 };
 
 // scripts/utils/session.ts
-import { readFile as readFile5, mkdir as mkdir2, open, readdir as readdir3, unlink as unlink2, stat as stat5 } from "fs/promises";
+import { readFile as readFile6, mkdir as mkdir2, open, readdir as readdir3, unlink as unlink2, stat as stat5 } from "fs/promises";
 import { join as join6 } from "path";
 import { homedir as homedir2 } from "os";
 var SESSION_DIR = join6(homedir2(), ".cache", "claude-dashboard", "sessions");
@@ -1980,7 +2055,7 @@ async function getSessionStartTime(sessionId) {
 async function getOrCreateSessionStartTimeImpl(safeSessionId) {
   const sessionFile = join6(SESSION_DIR, `${safeSessionId}.json`);
   try {
-    const content = await readFile5(sessionFile, "utf-8");
+    const content = await readFile6(sessionFile, "utf-8");
     const data = JSON.parse(content);
     if (typeof data.startTime !== "number") {
       debugLog("session", `Invalid session file format for ${safeSessionId}`);
@@ -2008,7 +2083,7 @@ async function getOrCreateSessionStartTimeImpl(safeSessionId) {
     } catch (writeError) {
       if (isErrnoException(writeError, "EEXIST")) {
         try {
-          const content = await readFile5(sessionFile, "utf-8");
+          const content = await readFile6(sessionFile, "utf-8");
           const data = JSON.parse(content);
           if (typeof data.startTime === "number") {
             sessionCache.set(safeSessionId, data.startTime);
@@ -2083,7 +2158,7 @@ var sessionDurationWidget = {
 };
 
 // scripts/utils/transcript-parser.ts
-import { open as open2, readFile as readFile6, stat as stat6 } from "fs/promises";
+import { open as open2, readFile as readFile7, stat as stat6 } from "fs/promises";
 import { basename as basename2 } from "path";
 var cachedTranscript = null;
 var SUBAGENT_TRANSCRIPT_RE = /[\\/]subagents[\\/]agent-[^\\/]+\.jsonl$/;
@@ -2457,7 +2532,7 @@ function stateReviver(_key, value) {
 }
 async function loadPersistedState(transcriptPath) {
   try {
-    const raw = await readFile6(stateCachePath(transcriptPath), "utf-8");
+    const raw = await readFile7(stateCachePath(transcriptPath), "utf-8");
     const entry = JSON.parse(raw, stateReviver);
     const persisted = entry.data;
     if (persisted?.signature !== STATE_SIGNATURE || !persisted.state) return null;
@@ -2500,13 +2575,13 @@ function isCompleteJson(line) {
     return false;
   }
 }
-async function readHead(filePath, parsedSize) {
+async function readHead2(filePath, parsedSize) {
   return hashToken((await readBytes(filePath, 0, Math.min(parsedSize, HEAD_BYTES))).toString("utf-8"));
 }
 async function isResumable(state, fileSize) {
   if (state.size > fileSize) return false;
   if (state.size === 0 || state.size === fileSize) return true;
-  return state.head === await readHead(state.path, state.size);
+  return state.head === await readHead2(state.path, state.size);
 }
 async function parseTranscript(transcriptPath) {
   try {
@@ -2518,7 +2593,7 @@ async function parseTranscript(transcriptPath) {
       const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, fileSize);
       if (nextOffset > state.size) {
         processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
-        if (state.size < HEAD_BYTES) state.head = await readHead(transcriptPath, nextOffset);
+        if (state.size < HEAD_BYTES) state.head = await readHead2(transcriptPath, nextOffset);
         state.size = nextOffset;
         await persistState(state);
       }
@@ -2937,7 +3012,7 @@ var promptCacheMissesWidget = {
 };
 
 // scripts/utils/codex-client.ts
-import { readFile as readFile7, stat as stat7, writeFile as writeFile2, mkdir as mkdir3 } from "fs/promises";
+import { readFile as readFile8, stat as stat7, writeFile as writeFile2, mkdir as mkdir3 } from "fs/promises";
 import { execFile as execFile4 } from "child_process";
 import os2 from "os";
 import path2 from "path";
@@ -2965,7 +3040,7 @@ async function getCodexAuth() {
     if (cachedAuth && cachedAuth.mtime === fileStat.mtimeMs) {
       return cachedAuth.data;
     }
-    const raw = await readFile7(CODEX_AUTH_PATH, "utf-8");
+    const raw = await readFile8(CODEX_AUTH_PATH, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.tokens?.access_token;
     const accountId = json?.tokens?.account_id;
@@ -2981,7 +3056,7 @@ async function getCodexAuth() {
 }
 async function getModelFromConfig() {
   try {
-    const raw = await readFile7(CODEX_CONFIG_PATH, "utf-8");
+    const raw = await readFile8(CODEX_CONFIG_PATH, "utf-8");
     const match = raw.match(/^model\s*=\s*["']([^"']+)["']\s*(?:#.*)?$/m);
     return match ? match[1] : null;
   } catch {
@@ -2998,7 +3073,7 @@ async function getConfigMtime() {
 }
 async function getCachedModel(currentMtime) {
   try {
-    const raw = await readFile7(MODEL_CACHE_PATH, "utf-8");
+    const raw = await readFile8(MODEL_CACHE_PATH, "utf-8");
     const cache = JSON.parse(raw);
     if (cache.configMtime === currentMtime && cache.model) {
       debugLog("codex", "getCachedModel: cache hit", cache.model);
@@ -3029,13 +3104,13 @@ async function detectModelFromCodexExec() {
   }
   try {
     debugLog("codex", "detectModelFromCodexExec: running codex exec...");
-    const output = await new Promise((resolve, reject) => {
+    const output = await new Promise((resolve2, reject) => {
       execFile4("codex", ["exec", "1+1="], {
         encoding: "utf-8",
         timeout: 1e4
       }, (error, stdout) => {
         if (error) reject(error);
-        else resolve(stdout);
+        else resolve2(stdout);
       });
     });
     const match = output.match(/^model:\s*(.+)$/m);
@@ -3249,7 +3324,7 @@ var codexUsageWidget = {
 };
 
 // scripts/utils/gemini-client.ts
-import { readFile as readFile8, writeFile as writeFile3, stat as stat8 } from "fs/promises";
+import { readFile as readFile9, writeFile as writeFile3, stat as stat8 } from "fs/promises";
 import { execFile as execFile5 } from "child_process";
 import os3 from "os";
 import path3 from "path";
@@ -3299,14 +3374,14 @@ async function getTokenFromKeychain() {
     return keychainCache.data;
   }
   try {
-    const result = await new Promise((resolve, reject) => {
+    const result = await new Promise((resolve2, reject) => {
       execFile5(
         "security",
         ["find-generic-password", "-s", KEYCHAIN_SERVICE_NAME, "-a", MAIN_ACCOUNT_KEY, "-w"],
         { encoding: "utf-8", timeout: 3e3 },
         (error, stdout) => {
           if (error) reject(error);
-          else resolve(stdout.trim());
+          else resolve2(stdout.trim());
         }
       );
     });
@@ -3338,7 +3413,7 @@ async function getCredentialsFromFile2() {
     if (cachedCredentials && cachedCredentials.mtime === fileStat.mtimeMs) {
       return cachedCredentials.data;
     }
-    const raw = await readFile8(oauthPath, "utf-8");
+    const raw = await readFile9(oauthPath, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.access_token;
     if (!accessToken) {
@@ -3429,7 +3504,7 @@ async function saveCredentialsToFile(credentials, rawResponse) {
     const oauthPath = path3.join(getGeminiDir(), OAUTH_CREDS_FILE);
     let existingData = {};
     try {
-      const raw = await readFile8(oauthPath, "utf-8");
+      const raw = await readFile9(oauthPath, "utf-8");
       existingData = JSON.parse(raw);
     } catch {
     }
@@ -3472,7 +3547,7 @@ async function getGeminiSettings() {
     if (cachedSettings && cachedSettings.mtime === fileStat.mtimeMs) {
       return cachedSettings.data;
     }
-    const raw = await readFile8(settingsPath, "utf-8");
+    const raw = await readFile9(settingsPath, "utf-8");
     const json = JSON.parse(raw);
     const data = {
       cloudaicompanionProject: json?.cloudaicompanionProject,
@@ -3780,7 +3855,7 @@ var geminiUsageAllWidget = {
 };
 
 // scripts/utils/antigravity-client.ts
-import { readFile as readFile9, stat as stat9 } from "fs/promises";
+import { readFile as readFile10, stat as stat9 } from "fs/promises";
 import os4 from "os";
 import path4 from "path";
 var API_TIMEOUT_MS4 = 5e3;
@@ -3832,7 +3907,7 @@ async function getCredentialsFromFile3() {
     if (cachedCredentials2 && cachedCredentials2.mtime === fileStat.mtimeMs) {
       return cachedCredentials2.data;
     }
-    const raw = await readFile9(tokenPath, "utf-8");
+    const raw = await readFile10(tokenPath, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.token?.access_token;
     if (!accessToken) {
@@ -3973,7 +4048,7 @@ async function getAntigravitySettings() {
     if (cachedSettings2 && cachedSettings2.mtime === fileStat.mtimeMs) {
       return cachedSettings2.data;
     }
-    const raw = await readFile9(settingsPath, "utf-8");
+    const raw = await readFile10(settingsPath, "utf-8");
     const json = JSON.parse(raw);
     const data = {
       model: typeof json?.model === "string" ? json.model : void 0
@@ -4630,7 +4705,7 @@ var forecastWidget = {
 };
 
 // scripts/utils/budget.ts
-import { readFile as readFile10, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
+import { readFile as readFile11, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
 import { join as join7 } from "path";
 import { homedir as homedir3 } from "os";
 var BUDGET_DIR = join7(homedir3(), ".cache", "claude-dashboard");
@@ -4650,7 +4725,7 @@ async function loadBudgetState() {
   }
   const fresh = { date: today, dailyTotal: 0, sessions: {} };
   try {
-    const content = await readFile10(BUDGET_FILE, "utf-8");
+    const content = await readFile11(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
     if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
       return fresh;
@@ -4764,23 +4839,22 @@ var linesChangedWidget = {
     if (diffCache?.cwd === cwd && Date.now() - diffCache.timestamp < DIFF_CACHE_TTL_MS) {
       return diffCache.data;
     }
-    try {
-      const [diffOutput, untracked] = await Promise.all([
-        execGit(["diff", "HEAD", "--shortstat"], cwd, 1e3),
-        countUntrackedLines(cwd, 1e3)
-      ]);
-      const insertMatch = diffOutput.match(/(\d+) insertion/);
-      const deleteMatch = diffOutput.match(/(\d+) deletion/);
-      const tracked = insertMatch ? parseInt(insertMatch[1], 10) : 0;
-      const removed = deleteMatch ? parseInt(deleteMatch[1], 10) : 0;
-      const added = tracked + untracked;
-      const data = added === 0 && removed === 0 ? null : { added, removed, untracked };
-      diffCache = { cwd, data, timestamp: Date.now() };
-      return data;
-    } catch {
-      diffCache = { cwd, data: null, timestamp: Date.now() };
-      return null;
+    const [diff, untracked] = await Promise.all([
+      lastKnown("diff", cwd, async () => {
+        const output = await execGit(["diff", "HEAD", "--shortstat"], cwd, 1e3);
+        return {
+          added: parseInt(output.match(/(\d+) insertion/)?.[1] ?? "0", 10),
+          removed: parseInt(output.match(/(\d+) deletion/)?.[1] ?? "0", 10)
+        };
+      }),
+      countUntrackedLines(cwd, 1e3)
+    ]);
+    let data = null;
+    if (diff && (diff.added + untracked > 0 || diff.removed > 0)) {
+      data = { added: diff.added + untracked, removed: diff.removed, untracked };
     }
+    diffCache = { cwd, data, timestamp: Date.now() };
+    return data;
   },
   render(data, _ctx) {
     const theme = getTheme();
@@ -5057,8 +5131,8 @@ var peakHoursWidget = {
 // scripts/widgets/tag-status.ts
 var TAG_CACHE_TTL_MS = 3e4;
 var tagCache = null;
-async function resolveTag(pattern, cwd) {
-  try {
+function resolveTag(pattern, cwd) {
+  return lastKnown(`tag ${pattern}`, cwd, async () => {
     const described = (await execGit(
       ["describe", "--tags", "--abbrev=0", "--match", pattern, "HEAD"],
       cwd,
@@ -5068,9 +5142,7 @@ async function resolveTag(pattern, cwd) {
     const countStr = (await execGit(["rev-list", "--count", `${described}..HEAD`], cwd, 500)).trim();
     const count = parseInt(countStr, 10);
     return { name: described, count: Number.isFinite(count) ? count : 0 };
-  } catch {
-    return null;
-  }
+  });
 }
 var tagStatusWidget = {
   id: "tagStatus",
@@ -5140,7 +5212,7 @@ var agentModeWidget = {
 };
 
 // scripts/widgets/account.ts
-import { readFile as readFile11, stat as stat11 } from "fs/promises";
+import { readFile as readFile12, stat as stat11 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
 var ACCOUNT_CACHE_TTL_SECONDS = 3600;
 var emailCache = null;
@@ -5162,7 +5234,7 @@ async function readAccountEmail() {
   }
   let email = null;
   try {
-    const value = JSON.parse(await readFile11(path6, "utf-8"))?.oauthAccount?.emailAddress;
+    const value = JSON.parse(await readFile12(path6, "utf-8"))?.oauthAccount?.emailAddress;
     email = typeof value === "string" && value.trim() || null;
   } catch (error) {
     debugLog("account", `failed to read ${path6}`, error);
@@ -5206,6 +5278,7 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["rateLimit7dFable", rateLimit7dFableWidget],
   ["spendLimit", spendLimitWidget],
   ["projectInfo", projectInfoWidget],
+  ["pullRequest", pullRequestWidget],
   ["configCounts", configCountsWidget],
   ["sessionDuration", sessionDurationWidget],
   ["toolActivity", toolActivityWidget],
@@ -5354,7 +5427,7 @@ function customLines(value, isWidget) {
 }
 
 // scripts/utils/subagents.ts
-import { readdir as readdir4, readFile as readFile12, stat as stat12 } from "fs/promises";
+import { readdir as readdir4, readFile as readFile13, stat as stat12 } from "fs/promises";
 import { join as join9 } from "path";
 var STALE_AFTER_MS = 10 * 60 * 1e3;
 var MAX_SUBAGENTS = 20;
@@ -5364,7 +5437,7 @@ function subagentsDir(transcriptPath) {
 }
 async function readMeta(path6) {
   try {
-    const meta = JSON.parse(await readFile12(path6, "utf-8"));
+    const meta = JSON.parse(await readFile13(path6, "utf-8"));
     return meta && typeof meta === "object" ? meta : null;
   } catch {
     return null;
@@ -5810,7 +5883,7 @@ async function loadConfig() {
     if (configCache?.mtime === mtime) {
       return configCache.config;
     }
-    const content = await readFile13(CONFIG_PATH, "utf-8");
+    const content = await readFile14(CONFIG_PATH, "utf-8");
     const userConfig = JSON.parse(content);
     const config = {
       ...DEFAULT_CONFIG,

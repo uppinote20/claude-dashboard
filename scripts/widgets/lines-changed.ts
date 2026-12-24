@@ -3,14 +3,16 @@
  * Includes untracked (new) text files in the added count; binary files have no lines
  * @handbook 3.3-widget-data-sources
  * @handbook 3.7-widget-module-cache
+ * @handbook 3.8-git-last-known
  * @handbook 8.4-test-cache-reset
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/git-widgets-slow.test.ts
  */
 
 import type { Widget } from './base.js';
 import type { WidgetContext, LinesChangedData } from '../types.js';
 import { colorize, getTheme } from '../utils/colors.js';
-import { execGit, countUntrackedLines } from '../utils/git.js';
+import { execGit, countUntrackedLines, lastKnown } from '../utils/git.js';
 
 /**
  * Cache TTL for git diff stats (10 seconds)
@@ -40,26 +42,24 @@ export const linesChangedWidget: Widget<LinesChangedData> = {
       return diffCache.data;
     }
 
-    try {
-      const [diffOutput, untracked] = await Promise.all([
-        execGit(['diff', 'HEAD', '--shortstat'], cwd, 1000),
-        countUntrackedLines(cwd, 1000),
-      ]);
+    const [diff, untracked] = await Promise.all([
+      lastKnown('diff', cwd, async () => {
+        const output = await execGit(['diff', 'HEAD', '--shortstat'], cwd, 1000);
+        return {
+          added: parseInt(output.match(/(\d+) insertion/)?.[1] ?? '0', 10),
+          removed: parseInt(output.match(/(\d+) deletion/)?.[1] ?? '0', 10),
+        };
+      }),
+      countUntrackedLines(cwd, 1000),
+    ]);
 
-      const insertMatch = diffOutput.match(/(\d+) insertion/);
-      const deleteMatch = diffOutput.match(/(\d+) deletion/);
-      const tracked = insertMatch ? parseInt(insertMatch[1], 10) : 0;
-      const removed = deleteMatch ? parseInt(deleteMatch[1], 10) : 0;
-      const added = tracked + untracked;
-
-      const data = (added === 0 && removed === 0) ? null : { added, removed, untracked };
-      diffCache = { cwd, data, timestamp: Date.now() };
-      return data;
-    } catch {
-      // Also discards untracked lines (e.g., empty repo with no HEAD)
-      diffCache = { cwd, data: null, timestamp: Date.now() };
-      return null;
+    let data: LinesChangedData | null = null;
+    // Without a diff, also discard untracked lines (e.g., empty repo with no HEAD)
+    if (diff && (diff.added + untracked > 0 || diff.removed > 0)) {
+      data = { added: diff.added + untracked, removed: diff.removed, untracked };
     }
+    diffCache = { cwd, data, timestamp: Date.now() };
+    return data;
   },
 
   render(data: LinesChangedData, _ctx: WidgetContext): string {

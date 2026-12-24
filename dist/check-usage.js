@@ -125,7 +125,8 @@ var CLEANABLE_PREFIXES = [
   "zai-usage-",
   "transcript-",
   "band-",
-  "account-"
+  "account-",
+  "git-"
 ];
 var lastCleanupTime = 0;
 function fileCachePath(name) {
@@ -2168,6 +2169,7 @@ var en_default = {
     cacheMiss: "miss",
     toLimit: "to",
     pace: "Pace",
+    draft: "draft",
     forecast: "Forecast",
     budget: "Budget",
     performance: "Perf",
@@ -2280,6 +2282,7 @@ var ko_default = {
     cacheMiss: "miss",
     toLimit: "\uD6C4",
     pace: "\uD398\uC774\uC2A4",
+    draft: "\uCD08\uC548",
     forecast: "\uC608\uCE21",
     budget: "\uC608\uC0B0",
     performance: "\uC131\uB2A5",

@@ -4,6 +4,9 @@
  * @handbook 8.2-test-data-pattern
  */
 
+import { execFileSync } from 'child_process';
+import { chmodSync, mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { vi } from 'vitest';
 import type { Translations, Config, StdinInput } from '../types.js';
 import { PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
@@ -29,6 +32,7 @@ export const MOCK_TRANSLATIONS: Translations = {
     cache: 'Cache',
     toLimit: 'to',
     pace: 'Pace',
+    draft: 'draft',
     forecast: 'Forecast',
     budget: 'Budget',
     performance: 'Perf',
@@ -116,4 +120,22 @@ export const limitAt = (utilization: number, hoursToReset: number) => ({
 /** Keep a contributor's own provider and auth out of tests; undo with vi.unstubAllEnvs(). */
 export function stubSubscriptionEnv(): void {
   for (const name of ['ANTHROPIC_BASE_URL', ...PER_REQUEST_AUTH_ENV]) vi.stubEnv(name, '');
+}
+
+/** Run git in a test repository, with an identity to commit as. */
+export function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+}
+
+/** Put a git that takes `seconds` to answer first on PATH; undo with vi.unstubAllEnvs(). */
+export function stubSlowGit(binDir: string, seconds: number): void {
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'git'), `#!/bin/sh\nsleep ${seconds}\nexec ${real} "$@"\n`);
+  chmodSync(join(binDir, 'git'), 0o755);
+  vi.stubEnv('PATH', `${binDir}:${process.env.PATH}`);
 }

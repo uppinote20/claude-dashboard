@@ -41,6 +41,7 @@
     "cacheMiss": "miss",
     "toLimit": "to",
     "pace": "Pace",
+    "draft": "draft",
     "forecast": "Forecast",
     "budget": "Budget",
     "performance": "Perf",

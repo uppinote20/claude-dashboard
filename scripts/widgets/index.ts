@@ -27,6 +27,7 @@ import {
 import { costWidget } from './cost.js';
 import { rateLimit5hWidget, rateLimit7dWidget, rateLimit7dSonnetWidget, rateLimit7dFableWidget, spendLimitWidget } from './rate-limit.js';
 import { projectInfoWidget } from './project-info.js';
+import { pullRequestWidget } from './pull-request.js';
 import { configCountsWidget } from './config-counts.js';
 import { sessionDurationWidget } from './session-duration.js';
 import { toolActivityWidget } from './tool-activity.js';
@@ -82,6 +83,7 @@ const widgetRegistry = new Map<WidgetId, Widget>([
   ['rateLimit7dFable', rateLimit7dFableWidget],
   ['spendLimit', spendLimitWidget],
   ['projectInfo', projectInfoWidget],
+  ['pullRequest', pullRequestWidget],
   ['configCounts', configCountsWidget],
   ['sessionDuration', sessionDurationWidget],
   ['toolActivity', toolActivityWidget],

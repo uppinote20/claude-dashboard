@@ -53,6 +53,7 @@ claude-dashboard/
 │   │   ├── cost.ts          # Cost widget
 │   │   ├── rate-limit.ts    # Rate limit widgets (5h, 7d)
 │   │   ├── project-info.ts  # Project info widget
+│   │   ├── pull-request.ts  # Pull request widget
 │   │   ├── config-counts.ts # Config counts widget
 │   │   ├── session-duration.ts # Session duration widget
 │   │   ├── tool-activity.ts # Tool activity widget
@@ -141,6 +142,7 @@ claude-dashboard/
 | 위젯 구현 (transcript) | `scripts/widgets/tool-activity.ts` |
 | 위젯 구현 (파생/공유 getData) | `scripts/widgets/context.ts`, `scripts/widgets/session-id.ts` |
 | 위젯 구현 (git + 모듈 캐시) | `scripts/widgets/tag-status.ts` |
+| git이 느릴 때 마지막 답 사용 | `scripts/utils/git.ts` (`lastKnown`, `readHead`) |
 | 버전 무관 statusLine 진입점 | `scripts/statusline-shim.mjs`, `hooks/ensure-statusline.mjs` |
 | API 클라이언트 | `scripts/utils/api-client.ts` |
 | Cross-process file cache | `scripts/utils/file-cache.ts` |
@@ -186,6 +188,7 @@ interface Widget<T extends WidgetData> {
 | `rateLimit7dFable` | API | 7-day Fable limit (Max/Ultra) |
 | `spendLimit` | stdin | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
 | `projectInfo` | stdin + git | Directory + branch + ahead/behind (↑↓), subpath when CWD differs from project_dir, worktree indicator |
+| `pullRequest` | stdin | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | `configCounts` | filesystem + stdin | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs |
 | `sessionDuration` | file | Session duration |
 | `toolActivity` | transcript | Tool tracking with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
@@ -284,7 +287,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `w` | promptCacheState | `h` | promptCacheHit |
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
 | `u` | account | `s` | spendLimit |
-| `r` | pace | | |
+| `r` | pace | `o` | pullRequest |
 
 ### Theme System
 
@@ -422,7 +425,7 @@ Before committing:
 
 - **Trigger**: Time-based (once per hour maximum)
 - **Target**: Files older than `CACHE_MAX_AGE_SECONDS` (1 hour)
-- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email) in cache directory
+- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email), `git-*.json` (last known git answers) in cache directory
 
 ### Request Deduplication
 

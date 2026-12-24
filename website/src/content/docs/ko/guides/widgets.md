@@ -18,6 +18,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 컨텍스트 사용량 | `contextUsage` | 토큰 수만 (예: `306K/400K`, `context`의 서브 위젯). 분모는 백분율의 기준 창: Claude Code 2.1.336부터 auto-compact 창, auto-compact가 꺼져 있으면 전체 창 |
 | 비용 | `cost` | 세션 비용 (USD) |
 | 프로젝트 정보 | `projectInfo` | 디렉토리 + git 브랜치 (클릭 가능한 OSC8 링크) + ahead/behind (↑↓), CWD가 프로젝트 루트와 다를 때 하위 경로 표시, worktree 표시기 (🌳) |
+| PR | `pullRequest` | 현재 브랜치의 열린 PR(GitLab은 MR)을 클릭 가능한 링크와 리뷰 상태로 표시: `PR #1234 ✓` 승인 / `✗` 변경 요청 / `○` 대기 / `초안`. `pr` 필드 사용, Claude Code ≥ 2.1.145. 열린 PR이 없거나 mod의 pane·band에서는 숨김. 프리셋에 없으며 `o`로 추가 |
 
 ## Rate Limits
 

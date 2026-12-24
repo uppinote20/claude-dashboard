@@ -69,6 +69,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `contextUsage` | 仅 token 计数，例如 `306K/400K`（`context` 的子小部件）。分母是百分比所依据的窗口：自 Claude Code 2.1.336 起为自动压缩窗口，关闭自动压缩时为完整窗口 |
 | | `cost` | 会话费用（美元） |
 | | `projectInfo` | 目录 + git 分支（可点击 OSC8 链接）+ ahead/behind（↑↓），project_dir 的子路径，工作树指示器（🌳） |
+| | `pullRequest` | 当前分支的开放 PR（GitLab 为 MR），以可点击链接显示评审状态：`PR #1234 ✓` 已批准 / `✗` 要求修改 / `○` 待评审 / `draft` 草稿。来自 `pr` 字段，Claude Code ≥ 2.1.145；没有开放 PR 时以及在模组窗格/条带中隐藏。不在任何预设中，用 `o` 启用 |
 | **速率限制** | `rateLimit5h` | 5 小时速率限制及重置倒计时；已验证的 Ultra 账户隐藏此部件（无 5 小时限制）；API 密钥、Bedrock/Vertex/Foundry 和网关会话中同样隐藏 |
 | | `rateLimit7d` | 7 天速率限制（Pro、Max 和 Ultra） |
 | | `rateLimit7dSonnet` | 7 天 Sonnet 限制（仅 Max）——已弃用，约 2026-06：Anthropic 在 Sonnet 5 发布时将其合并到统一的每周桶中，因此 API 返回 `null`，此部件保持隐藏，直到/除非该字段重新出现 |
