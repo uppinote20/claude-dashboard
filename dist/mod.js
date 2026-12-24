@@ -122,6 +122,16 @@ var en_default = {
     cost: "COST",
     session: "SESSION",
     usageUnavailable: "Usage data unavailable"
+  },
+  contextParts: {
+    messages: "Messages",
+    prompt: "Prompt",
+    tools: "Tools",
+    mcp: "MCP",
+    memory: "Memory",
+    skills: "Skills",
+    agents: "Agents",
+    other: "Other"
   }
 };
 
@@ -246,6 +256,16 @@ var ko_default = {
     cost: "\uBE44\uC6A9",
     session: "\uC138\uC158",
     usageUnavailable: "\uC0AC\uC6A9\uB7C9 \uC815\uBCF4\uB97C \uAC00\uC838\uC62C \uC218 \uC5C6\uC74C"
+  },
+  contextParts: {
+    messages: "\uB300\uD654",
+    prompt: "\uD504\uB86C\uD504\uD2B8",
+    tools: "\uB3C4\uAD6C",
+    mcp: "MCP",
+    memory: "\uBA54\uBAA8\uB9AC",
+    skills: "\uC2A4\uD0AC",
+    agents: "\uC5D0\uC774\uC804\uD2B8",
+    other: "\uAE30\uD0C0"
   }
 };
 
@@ -382,19 +402,25 @@ function promptCacheFrom({ isWarm, expiresAt, ttl }, now) {
     expires_at: expiresAt === void 0 ? null : Math.floor(expiresAt / 1e3)
   };
 }
+function contextFrom({ context, contextBreakdown }) {
+  if (!contextBreakdown) return context ?? { window: 0 };
+  return { tokens: context?.tokens ?? contextBreakdown.totalTokens, window: contextBreakdown.rawMaxTokens };
+}
 function buildStdin(s, now = Date.now()) {
-  const percent = s.context?.percent ?? null;
+  const context = contextFrom(s);
+  const percent = context.percent ?? null;
   const stdin = {
     session_id: s.sessionId,
     model: { id: s.model, display_name: s.model },
     workspace: { current_dir: s.cwd, ...s.root ? { project_dir: s.root } : {} },
     context_window: {
-      total_input_tokens: s.context?.tokens ?? 0,
+      total_input_tokens: context.tokens ?? 0,
       total_output_tokens: 0,
-      context_window_size: s.context?.window ?? 0,
+      context_window_size: context.window,
       used_percentage: percent,
       remaining_percentage: percent === null ? null : 100 - percent,
-      current_usage: null
+      current_usage: null,
+      breakdown: s.contextBreakdown?.categories.filter((c) => c.kind === "used" && c.tokens > 0).map(({ id, tokens }) => ({ id, tokens }))
     },
     cost: { total_cost_usd: s.costUsd ?? 0 }
   };
@@ -484,9 +510,9 @@ async function lookUpNode($) {
     return null;
   }
 }
-async function runRenderer($, env) {
+async function runRenderer($, env, input = snapshot) {
   const argv = (node) => [node, `${$.plugin.root}/dist/index.js`];
-  const init = { stdin: JSON.stringify(buildStdin(snapshot)), env: { CLAUDE_DASHBOARD_MOD: "1", ...env }, timeoutMs: RUN_TIMEOUT_MS };
+  const init = { stdin: JSON.stringify(buildStdin(input)), env: { CLAUDE_DASHBOARD_MOD: "1", ...env }, timeoutMs: RUN_TIMEOUT_MS };
   try {
     return await $.process.run(argv(nodeCommand), init);
   } catch (err) {
@@ -498,9 +524,9 @@ async function runRenderer($, env) {
     return await $.process.run(argv(found), init);
   }
 }
-async function renderLines($, env) {
+async function renderLines($, env, input = snapshot) {
   try {
-    const run = await runRenderer($, env);
+    const run = await runRenderer($, env, input);
     if (run.exitCode !== 0) {
       $.ui.log(`${strings().renderFailed}: exit ${run.exitCode} ${run.stderr.slice(0, 200)}`);
       return null;
@@ -518,9 +544,19 @@ async function canDrawBand($) {
   const surfaces = await $.session.surfaces();
   return surfaces.some((s) => BAND_SURFACES.has(s));
 }
+async function readBreakdown($) {
+  try {
+    return (await $.session.usage({ breakdown: "summary" })).context.breakdown;
+  } catch (err) {
+    $.ui.log(`${strings().renderFailed}: context breakdown: ${err.message}`, { to: "debug" });
+    return void 0;
+  }
+}
 async function refreshPane($) {
   if (!isPaneOpen) return;
-  const lines = await renderLines($, { CLAUDE_DASHBOARD_SURFACE: "pane", CLAUDE_DASHBOARD_PANE_VIEW: paneView });
+  const contextBreakdown = paneView === "dashboard" ? await readBreakdown($) : void 0;
+  const env = { CLAUDE_DASHBOARD_SURFACE: "pane", CLAUDE_DASHBOARD_PANE_VIEW: paneView };
+  const lines = await renderLines($, env, { ...snapshot, contextBreakdown });
   await update($, paneLines, keepOrWarn(lines));
 }
 async function runBand($) {

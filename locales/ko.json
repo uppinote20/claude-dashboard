@@ -118,5 +118,15 @@
     "cost": "비용",
     "session": "세션",
     "usageUnavailable": "사용량 정보를 가져올 수 없음"
+  },
+  "contextParts": {
+    "messages": "대화",
+    "prompt": "프롬프트",
+    "tools": "도구",
+    "mcp": "MCP",
+    "memory": "메모리",
+    "skills": "스킬",
+    "agents": "에이전트",
+    "other": "기타"
   }
 }

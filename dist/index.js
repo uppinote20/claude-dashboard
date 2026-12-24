@@ -1018,6 +1018,16 @@ var en_default = {
     cost: "COST",
     session: "SESSION",
     usageUnavailable: "Usage data unavailable"
+  },
+  contextParts: {
+    messages: "Messages",
+    prompt: "Prompt",
+    tools: "Tools",
+    mcp: "MCP",
+    memory: "Memory",
+    skills: "Skills",
+    agents: "Agents",
+    other: "Other"
   }
 };
 
@@ -1142,6 +1152,16 @@ var ko_default = {
     cost: "\uBE44\uC6A9",
     session: "\uC138\uC158",
     usageUnavailable: "\uC0AC\uC6A9\uB7C9 \uC815\uBCF4\uB97C \uAC00\uC838\uC62C \uC218 \uC5C6\uC74C"
+  },
+  contextParts: {
+    messages: "\uB300\uD654",
+    prompt: "\uD504\uB86C\uD504\uD2B8",
+    tools: "\uB3C4\uAD6C",
+    mcp: "MCP",
+    memory: "\uBA54\uBAA8\uB9AC",
+    skills: "\uC2A4\uD0AC",
+    agents: "\uC5D0\uC774\uC804\uD2B8",
+    other: "\uAE30\uD0C0"
   }
 };
 
@@ -1585,7 +1605,7 @@ async function getContextData(ctx) {
     windowSize,
     await getConfiguredCompactWindow(model?.id ?? "")
   ) : windowSize;
-  const percentage = typeof officialPercent === "number" ? Math.round(officialPercent) : usage ? calculatePercent(inputTokens, contextSize) : 0;
+  const percentage = typeof officialPercent === "number" ? Math.round(officialPercent) : calculatePercent(inputTokens, contextSize);
   return {
     inputTokens,
     outputTokens,
@@ -5910,6 +5930,47 @@ async function renderPaneView(view, ctx, now = Date.now()) {
   return lines.join("\n");
 }
 
+// scripts/views/context-composition.ts
+var PART_OF = {
+  messages: "messages",
+  system_prompt: "prompt",
+  system_tools: "tools",
+  mcp_tools: "mcp",
+  mcp_instructions: "mcp",
+  memory_files: "memory",
+  skills: "skills",
+  custom_agents: "agents"
+};
+var COLOR_OF = {
+  messages: "cyan",
+  prompt: "white",
+  tools: "yellow",
+  mcp: "magenta",
+  memory: "green",
+  skills: "blue",
+  agents: "red",
+  other: "gray"
+};
+function compositionRows(ctx, width) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const { id = "", tokens } of ctx.stdin.context_window.breakdown ?? []) {
+    const part = PART_OF[id] ?? "other";
+    totals.set(part, (totals.get(part) ?? 0) + tokens);
+  }
+  const parts = [...totals].sort((a, b) => b[1] - a[1]);
+  if (parts.length === 0) return [];
+  const spare = width - (2 * parts.length - 1);
+  const total = parts.reduce((sum, [, tokens]) => sum + tokens, 0);
+  const shares = parts.map(([, tokens]) => Math.floor(tokens / total * spare));
+  const leftOver = spare - shares.reduce((sum, n) => sum + n, 0);
+  const theme = getTheme();
+  const bar = parts.map(([part], i) => colorize("\u2588".repeat(1 + shares[i] + (i < leftOver ? 1 : 0)), theme[COLOR_OF[part]])).join(" ");
+  const legend = parts.map(
+    ([part, tokens]) => `${colorize("\u25A0", theme[COLOR_OF[part]])} ${ctx.translations.contextParts[part]} ${colorize(formatTokens(tokens), theme.secondary)}`
+  );
+  return [bar, ...layOutLines([legend], "  ", { columns: width, rows: Infinity })];
+}
+
 // scripts/views/overview.ts
 var RULE_WIDTH = 48;
 var LABEL_WIDTH = 8;
@@ -5968,6 +6029,7 @@ async function contextRows(ctx) {
   if (context) {
     const usage = `${formatTokens(context.inputTokens)} / ${formatTokens(context.contextSize)}`;
     rows.push(`  ${gauge(context.percentage)}  ${colorize(usage, getTheme().secondary)}`);
+    rows.push(...compositionRows(ctx, RULE_WIDTH - 2).map((row) => `  ${row}`));
   }
   if (breakdown) rows.push(`  ${breakdown}`);
   return rows;

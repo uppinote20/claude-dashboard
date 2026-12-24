@@ -20,6 +20,8 @@ export interface ModSnapshot {
   version?: string;
   transcriptPath?: string;
   context?: { tokens?: number; window: number; percent?: number };
+  /** `context.breakdown` of `$.session.usage({ breakdown })`, read for the pane's dashboard only */
+  contextBreakdown?: ModContextBreakdown;
   rateLimits: ModRateLimit[];
   costUsd?: number;
   /** Session start (epoch ms) from `$.session.usage().startedAt` */
@@ -28,6 +30,15 @@ export interface ModSnapshot {
   effort?: string;
   /** `$.session.usage().promptCache` (Claude Code ≥ 2.1.333); carries no hit ratio or miss count */
   promptCache?: ModPromptCache;
+}
+
+export interface ModContextBreakdown {
+  /** The window Claude Code measures against: the auto-compact one, or the model's when that is off */
+  rawMaxTokens: number;
+  /** An estimate, known before the first response too */
+  totalTokens: number;
+  /** The rows of /context; `kind` tells content from free space, reserve and schemas loaded on demand */
+  categories: ReadonlyArray<{ id?: string; tokens: number; kind: string }>;
 }
 
 export interface ModPromptCache {
@@ -73,19 +84,32 @@ function promptCacheFrom({ isWarm, expiresAt, ttl }: ModPromptCache, now: number
   };
 }
 
+/**
+ * The breakdown's window is the statusLine's; the plain figures use the model's full one. Their
+ * percentage is left out with it: the context widget works it out from the exact window.
+ */
+function contextFrom({ context, contextBreakdown }: ModSnapshot): NonNullable<ModSnapshot['context']> {
+  if (!contextBreakdown) return context ?? { window: 0 };
+  return { tokens: context?.tokens ?? contextBreakdown.totalTokens, window: contextBreakdown.rawMaxTokens };
+}
+
 export function buildStdin(s: ModSnapshot, now: number = Date.now()): StdinInput {
-  const percent = s.context?.percent ?? null;
+  const context = contextFrom(s);
+  const percent = context.percent ?? null;
   const stdin: StdinInput = {
     session_id: s.sessionId,
     model: { id: s.model, display_name: s.model },
     workspace: { current_dir: s.cwd, ...(s.root ? { project_dir: s.root } : {}) },
     context_window: {
-      total_input_tokens: s.context?.tokens ?? 0,
+      total_input_tokens: context.tokens ?? 0,
       total_output_tokens: 0,
-      context_window_size: s.context?.window ?? 0,
+      context_window_size: context.window,
       used_percentage: percent,
       remaining_percentage: percent === null ? null : 100 - percent,
       current_usage: null,
+      breakdown: s.contextBreakdown?.categories
+        .filter((c) => c.kind === 'used' && c.tokens > 0)
+        .map(({ id, tokens }) => ({ id, tokens })),
     },
     cost: { total_cost_usd: s.costUsd ?? 0 },
   };

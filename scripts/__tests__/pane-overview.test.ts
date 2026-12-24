@@ -103,6 +103,17 @@ describe('renderOverview', () => {
     expect(lines[at + 1]).toMatch(/^ {2}[█░]{20} +\d+% {2}\S+ \/ 200K$/);
   });
 
+  it('shows what fills the context below the gauge, and hides it with the context widget', async () => {
+    const stdin = { ...MOCK_STDIN, context_window: { ...MOCK_STDIN.context_window, breakdown: [{ id: 'messages', tokens: 50_000 }] } };
+    const lines = stripAnsi(await renderOverview({ ...ctx(LIMITS), stdin })).split('\n');
+    const at = lines.findIndex((l) => l.startsWith(' CONTEXT'));
+    expect(lines[at + 2]).toBe(`  ${'█'.repeat(46)}`);
+    expect(lines[at + 3]).toBe('  ■ Messages 50K');
+
+    const hidden = await renderOverview({ ...ctx(LIMITS, { disabledWidgets: [...IO_WIDGETS, 'context'] }), stdin });
+    expect(hidden).not.toContain('Messages');
+  });
+
   it('lists session cost under COST and hides the section when every cost widget is off', async () => {
     const shown = await render(LIMITS);
     const at = shown.findIndex((l) => l.startsWith(' COST'));
