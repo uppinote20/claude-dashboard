@@ -29,6 +29,7 @@ export const MOCK_TRANSLATIONS: Translations = {
     cache: 'Cache',
     toLimit: 'to',
     pace: 'Pace',
+    draft: 'draft',
     forecast: 'Forecast',
     budget: 'Budget',
     performance: 'Perf',

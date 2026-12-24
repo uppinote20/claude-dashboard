@@ -58,6 +58,13 @@ sidebar:
 - **표시 내용**: 현재 작업 디렉토리 이름, git 브랜치 (remote 설정 시 OSC8 클릭 가능 링크), upstream 대비 ahead/behind 커밋 수. CWD가 프로젝트 루트와 다르면 하위 경로를 표시하고, worktree 세션에서는 worktree 표시기를 보여줍니다.
 - **출력 예시**: `📁 my-project (main)`, `📁 dashboard (feat/widgets ↑3)`, `📁 api (main ↑2↓1)`, `📁 project (src/components) (main)`, `📁 project (main) 🌳 wt:feature-branch`
 
+### pullRequest
+
+- **ID**: `pullRequest`
+- **데이터 소스**: stdin (`pr`, Claude Code ≥ 2.1.145)
+- **표시 내용**: 현재 브랜치의 열린 PR을 클릭 가능한 OSC8 링크로 표시하고 리뷰 상태를 붙입니다: ✓ 승인, ✗ 변경 요청, ○ 대기, 초안. GitLab merge request는 `MR !N`으로 표시하며(Claude Code ≥ 2.1.234) 이때 ✓는 병합 가능을 뜻합니다. 열린 PR이 없거나 병합·종료되면 숨고, PR 정보가 없는 mod의 pane·band에서도 숨습니다. 프리셋에 없으며 `o`로 추가합니다.
+- **출력 예시**: `PR #1234 ✓`, `PR #1234 초안`, `MR !56 ○`
+
 ## Rate Limits
 
 ### rateLimit5h

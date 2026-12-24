@@ -188,10 +188,20 @@ export function formatWindowLabel(
 /**
  * Wrap text in OSC8 hyperlink escape sequence.
  * Terminals that don't support OSC8 simply display the text without the link.
+ *
+ * Returns the plain text unless `url` is a valid http(s) URL. The URL is written in its parsed
+ * form, which percent-encodes or trims control characters: a raw one would end the escape early.
  * @see https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda
  */
-export function osc8Link(url: string, text: string): string {
-  return `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
+export function osc8Link(url: string | undefined, text: string): string {
+  try {
+    // Not URL.canParse: it needs Node 18.17, and the plugin supports 18.0
+    const { protocol, href } = new URL(url ?? '');
+    if (protocol !== 'https:' && protocol !== 'http:') return text;
+    return `\x1b]8;;${href}\x1b\\${text}\x1b]8;;\x1b\\`;
+  } catch {
+    return text;
+  }
 }
 
 const SPARK_BARS = '▁▂▃▄▅▆▇█';

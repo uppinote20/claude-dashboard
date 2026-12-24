@@ -11,7 +11,7 @@ import {
   parseModelName,
   calculatePercent,
   formatDuration,
-  formatWindowLabel, sparkline, formatElapsed } from '../utils/formatters.js';
+  formatWindowLabel, sparkline, formatElapsed, osc8Link } from '../utils/formatters.js';
 import type { Translations } from '../types.js';
 import { MOCK_TRANSLATIONS } from './fixtures.js';
 
@@ -249,5 +249,27 @@ describe('formatElapsed', () => {
     [0, '0s'], [42_000, '42s'], [192_000, '3m12s'], [3_900_000, '1h05m'], [-5, '0s'],
   ])('%d ms -> %s', (ms, expected) => {
     expect(formatElapsed(ms)).toBe(expected);
+  });
+});
+
+describe('osc8Link', () => {
+  const linked = (url: string, text: string) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
+
+  it('links http(s) URLs and leaves an encoded one unchanged', () => {
+    const url = 'https://github.com/a/b/tree/feat/x%23y';
+    expect(osc8Link(url, 'x')).toBe(linked(url, 'x'));
+    expect(osc8Link('http://git.local/a', 'x')).toBe(linked('http://git.local/a', 'x'));
+  });
+
+  it.each([undefined, '', 'not a url', 'javascript:alert(1)', 'file:///etc/passwd'])(
+    'returns the plain text for %s',
+    (url) => {
+      expect(osc8Link(url, 'x')).toBe('x');
+    }
+  );
+
+  it('encodes or trims control characters that would end the escape early', () => {
+    const link = osc8Link('https://example.com/a\x1b\\b\x07c\x07', 'x');
+    expect(link).toBe(linked('https://example.com/a%1B/b%07c', 'x'));
   });
 });
