@@ -279,9 +279,12 @@ async function switchSession($: EngineInterface, sessionId: string) {
   // The view is session-scoped: the new session starts on the dashboard (the ticker follows).
   paneView = 'dashboard'
   // A failed read keeps the last value; the band must still be re-applied under the new id.
-  const [usage, model] = await Promise.allSettled([$.session.usage(), $.session.model()])
+  const [usage, model, current] = await Promise.allSettled([$.session.usage(), $.session.model(), $.session.id()])
   if (usage.status === 'fulfilled') applyUsage(usage.value)
   else $.ui.log(`${strings().renderFailed}: ${(usage.reason as Error).message}`)
+  // On /branch and /resume the host still answers for the session it is leaving. That one's cost
+  // under the new id would enter today's total again, so it stays unknown until session.measure.
+  if (current.status === 'rejected' || current.value !== sessionId) snapshot.costUsd = undefined
   if (model.status === 'fulfilled') snapshot.model = model.value
   else $.ui.log(`${strings().renderFailed}: ${(model.reason as Error).message}`)
   if (wasBandOn || (await bandDefault($))) {
