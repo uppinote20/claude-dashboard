@@ -406,7 +406,7 @@ miss 45K (tools changed)
 |----------|-------|
 | **Widget ID** | `depletionTime` |
 | **Data Source** | stdin (`rate_limits`) or API |
-| **Description** | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset, i.e. while `pace` shows ⇡. Uses the average rate over the window so far, so usage from other sessions counts. Hidden during the first 5% of a window and once a limit is at 100%. |
+| **Description** | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset. Two rates are tried and the one that runs out first is shown: the average over the window so far, and the rate lately (the last 30 minutes of the 5h window, the last day of the 7d one), which catches a sudden burst while `pace` still shows ⇣. Usage from other sessions counts. The recent rate comes from samples taken while the widget is shown, so it is exact once the widget has been on for that long. Hidden during the first 5% of a window and once a limit is at 100%. |
 
 **Example output:**
 ```
@@ -420,7 +420,7 @@ miss 45K (tools changed)
 |----------|-------|
 | **Widget ID** | `pace` |
 | **Data Source** | stdin (`rate_limits`) or API |
-| **Description** | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r`. Always shown, while `depletionTime` appears only when a window is ahead (⇡). |
+| **Description** | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r`. Always shown, while `depletionTime` appears only when a limit is on course to run out before its reset. |
 
 **Example output:**
 ```

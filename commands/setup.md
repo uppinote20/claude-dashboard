@@ -67,7 +67,7 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `promptCacheHit` | Session cache hit ratio only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | Miss count only (sub-widget of `promptCache`) |
 | `promptCacheDetail` | Tokens cache misses wrote again with the last cause (`miss 45K (tools changed)`), and what a cold cache will re-cache next. Not in any preset |
-| `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset |
+| `depletionTime` | When the 5h or 7d limit runs out at the average or the recent pace, whichever comes first. Shown only while that is before the reset |
 | `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | OpenAI Codex CLI usage (auto-hide if not installed) |
 | `geminiUsage` | Google Gemini CLI usage - current model (auto-hide if not installed or on a retired personal tier; not in `detailed`, opt in with `G`) |

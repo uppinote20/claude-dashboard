@@ -108,7 +108,7 @@ claude-dashboard provides 54 widgets organized by category. Each widget can be i
 
 ## Notes
 
-1. **depletionTime** uses the average rate over the limit window so far, so usage from other sessions counts. It stays hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
+1. **depletionTime** uses the average rate over the limit window so far or the rate lately (the last 30 minutes of 5h, the last day of 7d), whichever runs out first. A sudden burst therefore shows even while `pace` is still ⇣. Usage from other sessions counts. The recent rate needs the widget to have been on for that long. It stays hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
 2. **codexUsage** auto-hides if `~/.codex/auth.json` is not found.
 3. **geminiUsage** and **geminiUsageAll** auto-hide if `~/.gemini/oauth_creds.json` is not found. (Gemini CLI personal tiers retired 2026-06-18; enterprise still supported)
 4. **antigravityUsage** and **antigravityUsageAll** auto-hide if `~/.gemini/antigravity-cli/antigravity-oauth-token` is not found.

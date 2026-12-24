@@ -94,6 +94,7 @@ claude-dashboard/
 │       ├── formatters.ts    # Token/cost/time/duration formatting
 │       ├── hash.ts          # Token hashing for cache keys
 │       ├── limit-window.ts  # Elapsed share + pace of the 5h/7d windows (pace, depletionTime)
+│       ├── limit-history.ts # Shared usage samples, recent rate of the 5h/7d limits (depletionTime)
 │       ├── i18n.ts          # Internationalization
 │       ├── progress-bar.ts  # Progress bar rendering
 │       ├── session.ts       # Session duration tracking
@@ -202,7 +203,7 @@ interface Widget<T extends WidgetData> {
 | `promptCacheHit` | stdin | Session `hit_ratio` % only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | stdin | `miss N` only, empty at 0 (sub-widget of `promptCache`) |
 | `promptCacheDetail` | stdin | What misses cost: `miss 45K (tools changed)` from `miss_recache_tokens` + `last_miss_cause` (≥ 2.1.260; labels in `cacheCauses`, unknown names spelled out), and while cold `❄️ 120K to re-cache` from `recache_tokens_if_cold`. Not in any preset; opt in with `d` |
-| `depletionTime` | stdin / API | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset, i.e. while `pace` is ⇡. Average rate over the window so far (`utils/limit-window.ts`, shared with `pace`); hidden in the first 5% of a window |
+| `depletionTime` | stdin / API | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset. Uses the higher of two rates: the average over the window so far (`utils/limit-window.ts`, shared with `pace`) and the recent one (last 30 min of 5h, last day of 7d) from the samples in `limit-history-*.json`, one file per config directory (`utils/limit-history.ts`). Hidden in the first 5% of a window |
 | `pace` | stdin / API | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | Codex API | OpenAI Codex CLI usage (model + rate-limit windows). Windows are labeled from `limit_window_seconds`, not response position — Plus returns 5h + 7d, Pro a single 7d |
 | `geminiUsage` | Gemini API | Google Gemini CLI usage (current model only). Personal tiers retired 2026-06-18 → see `antigravityUsage`; enterprise still supported. Auto-hides without `~/.gemini/oauth_creds.json`, and when the account tier is retired (loadCodeAssist `UNSUPPORTED_CLIENT`; verdict cached a day). Not in the `detailed` preset; opt in with `G` |
@@ -432,7 +433,8 @@ Before committing:
 
 - **Trigger**: Time-based (once per hour maximum)
 - **Target**: Files older than `CACHE_MAX_AGE_SECONDS` (1 hour)
-- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email), `git-*.json` (last known git answers) in cache directory
+- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email), `git-*.json` (last known git answers) in cache directory; also any `*.tmp` an interrupted write left behind
+- **Kept on purpose**: `budget.json` and `limit-history-*.json`, which a break of an hour must not erase; the latter drops ended windows itself
 
 ### Request Deduplication
 
