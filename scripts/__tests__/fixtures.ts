@@ -43,6 +43,8 @@ export const MOCK_TRANSLATIONS: Translations = {
     offPeak: 'Off-Peak',
     tokenSpeedLast: 'last',
     cacheMiss: 'miss',
+    toRecache: 'to re-cache',
+    cacheCauses: { tools_changed: 'tools changed', ttl_expired_5m: '5m expired' },
   },
   checkUsage: {
     title: 'CLI Usage Dashboard',
@@ -138,4 +140,9 @@ export function stubSlowGit(binDir: string, seconds: number): void {
   writeFileSync(join(binDir, 'git'), `#!/bin/sh\nsleep ${seconds}\nexec ${real} "$@"\n`);
   chmodSync(join(binDir, 'git'), 0o755);
   vi.stubEnv('PATH', `${binDir}:${process.env.PATH}`);
+}
+
+/** Rendered text without ANSI color codes. */
+export function stripAnsi(s: string): string {
+  return s.replace(/\x1b\[[0-9;]*m/g, '');
 }

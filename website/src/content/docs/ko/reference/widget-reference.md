@@ -55,8 +55,8 @@ sidebar:
 
 - **ID**: `projectInfo`
 - **데이터 소스**: stdin (workspace) + git
-- **표시 내용**: 현재 작업 디렉토리 이름, git 브랜치 (remote 설정 시 OSC8 클릭 가능 링크), upstream 대비 ahead/behind 커밋 수. CWD가 프로젝트 루트와 다르면 하위 경로를 표시하고, worktree 세션에서는 worktree 표시기를 보여줍니다.
-- **출력 예시**: `📁 my-project (main)`, `📁 dashboard (feat/widgets ↑3)`, `📁 api (main ↑2↓1)`, `📁 project (src/components) (main)`, `📁 project (main) 🌳 wt:feature-branch`
+- **표시 내용**: 현재 작업 디렉토리 이름, git 브랜치 (remote 설정 시 OSC8 클릭 가능 링크), upstream 대비 ahead/behind 커밋 수. CWD가 프로젝트 루트와 다르면 하위 경로를 표시하고, git worktree 안에서는(Claude Code worktree 세션, `git worktree add`로 만든 것 모두) worktree 표시기를 보여줍니다. 이름이 디렉토리와 같으면 이름은 생략합니다.
+- **출력 예시**: `📁 my-project (main)`, `📁 dashboard (feat/widgets ↑3)`, `📁 api (main ↑2↓1)`, `📁 project (src/components) (main)`, `📁 project (main) 🌳 wt:feature-branch`, `📁 my-feature (my-feature) 🌳 wt`
 
 ### pullRequest
 
@@ -159,8 +159,8 @@ sidebar:
 
 - **ID**: `agentStatus`
 - **데이터 소스**: transcript (JSONL) + 환경 변수
-- **표시 내용**: 실행 중인 서브에이전트(타입, 작업 설명)와 완료된 에이전트 수. 서브에이전트의 모델을 확인할 수 있으면 — Agent 툴 호출의 `model` 파라미터, 또는 내장 `general-purpose`/`claude` 타입에 적용되는 `CLAUDE_CODE_SUBAGENT_MODEL` (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`이면 `fork`/`Explore`를 제외한 모든 타입) — `Explore(Sonnet)`처럼 접미사로 표시합니다. 접미사가 없으면 메인 대화의 모델을 상속하거나 transcript만으로는 알 수 없는 경우입니다.
-- **출력 예시**: `🤖 Agent: Explore(Sonnet): Searching codebase +1`, `🤖 Agent: general-purpose(Opus): Research auth flow`, `Agent: 3 done`
+- **표시 내용**: 실행 중인 서브에이전트(타입, 작업 설명, 시작 후 지난 시간)와 나머지 실행 중 개수. 실행 중인 것이 없으면 완료된 에이전트 수. 백그라운드 에이전트는 Claude Code가 종료를 알릴 때까지 실행 중으로 세고, 세션이 강제 종료된 경우처럼 10분 동안 아무것도 쓰지 않으면 더 표시하지 않습니다. 서브에이전트의 모델을 확인할 수 있으면 — Agent 툴 호출의 `model` 파라미터, 또는 내장 `general-purpose`/`claude` 타입에 적용되는 `CLAUDE_CODE_SUBAGENT_MODEL` (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`이면 `fork`/`Explore`를 제외한 모든 타입) — `Explore(Sonnet)`처럼 접미사로 표시합니다. 접미사가 없으면 메인 대화의 모델을 상속하거나 transcript만으로는 알 수 없는 경우입니다.
+- **출력 예시**: `🤖 Agent: Explore(Sonnet): Searching codebase 2m05s +1`, `🤖 Agent: general-purpose(Opus): Research auth flow 40s`, `Agent: 3 done`
 
 ### todoProgress
 
@@ -216,6 +216,14 @@ sidebar:
 | `promptCacheState` | `w` | warm/cold 아이콘 + 남은 시간 (예: `♨️ 4분`, `❄️`) |
 | `promptCacheHit` | `h` | 세션 히트율만 (예: `91%`) |
 | `promptCacheMisses` | `x` | 미스 횟수만 (예: `miss 2`) |
+
+### promptCacheDetail
+
+- **ID**: `promptCacheDetail`
+- **프리셋 문자**: `d`
+- **데이터 소스**: stdin (`prompt_cache`, Claude Code 2.1.251 이상, 원인은 2.1.260 이상)
+- **표시 내용**: 캐시 미스의 비용. `miss N`은 이번 세션의 미스가 캐시에 다시 쓴 토큰 수이고, Claude Code가 원인을 찾았으면 마지막 미스의 원인을 붙입니다(도구 변경, 시스템 프롬프트 변경, 모델 변경, 캐시 만료, 서버 쪽 등). 캐시가 식어 있는 동안에는 다음 요청이 다시 캐시할 토큰 수도 표시합니다. 둘 다 없으면 숨고, 토큰 수를 받지 못하는 mod의 pane·band에서도 숨습니다. 프리셋에 없습니다.
+- **출력 예시**: `miss 45K (도구 변경)`, `❄️ 120K 재캐시 예정 · miss 45K (1시간 만료)`
 
 ### depletionTime
 
@@ -341,7 +349,7 @@ sidebar:
 
 - **ID**: `vimMode`
 - **데이터 소스**: stdin (vim.mode)
-- **표시 내용**: 현재 vim 모드 (NORMAL 또는 INSERT). vim 모드가 비활성화되면 숨겨집니다.
+- **표시 내용**: 현재 vim 모드 (NORMAL, INSERT, VISUAL, VISUAL LINE). vim 모드가 비활성화되면 숨겨집니다.
 - **프리셋 문자**: `m`
 - **출력 예시**: `NORMAL`, `INSERT`
 

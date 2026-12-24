@@ -4,6 +4,11 @@
  */
 import type { Translations } from '../types.js';
 
+/** Positive finite token count, or 0 for missing, invalid, or zero values. */
+export function tokenCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 /**
  * Format token count in K/M format
  * Examples: 1500 -> "1.5K", 150000 -> "150K", 1500000 -> "1.5M"

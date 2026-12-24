@@ -39,6 +39,17 @@
     "cache": "Cache",
     "tokenSpeedLast": "last",
     "cacheMiss": "miss",
+    "toRecache": "to re-cache",
+    "cacheCauses": {
+      "tools_changed": "tools changed",
+      "system_prompt_changed": "system prompt changed",
+      "model_changed": "model changed",
+      "effort_changed": "effort changed",
+      "fast_mode_changed": "fast mode changed",
+      "ttl_expired_5m": "5m expired",
+      "ttl_expired_1h": "1h expired",
+      "likely_server_side": "server side"
+    },
     "toLimit": "to",
     "pace": "Pace",
     "draft": "draft",

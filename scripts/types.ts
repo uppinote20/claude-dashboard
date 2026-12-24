@@ -20,6 +20,8 @@ export interface StdinInput {
     project_dir?: string;
     /** Directories added via /add-dir (since v2.1.77) */
     added_dirs?: string[];
+    /** Name of the linked git worktree current_dir is in; absent in the main working tree */
+    git_worktree?: string;
   };
   /** Worktree info (present only during --worktree sessions) */
   worktree?: {
@@ -124,7 +126,7 @@ export interface StdinInput {
     kind?: string;
   };
   /** Vim mode info (present only when vim mode is enabled) */
-  vim?: { mode: 'NORMAL' | 'INSERT' };
+  vim?: { mode: VimMode };
   /** Agent info (present only when running with --agent flag) */
   agent?: { name: string };
   /** Session ID for duration tracking */
@@ -162,8 +164,12 @@ export interface PromptCacheStdin {
   expected_rebuilds?: number;
   /** Cache read tokens / all input tokens, 0..1; null while all counts are zero */
   hit_ratio?: number | null;
-  /** Likely cause of the last miss (since v2.1.260); null until the first miss */
+  /** Tokens written to the cache by the requests counted in `misses` */
+  miss_recache_tokens?: number;
+  /** Likely cause of the last miss (since v2.1.260); null until the first miss, or when unknown */
   last_miss_cause?: { causes?: string[] } | null;
+  /** What the next request re-caches once cold; null right after a compaction or clearing */
+  recache_tokens_if_cold?: number | null;
 }
 
 /**
@@ -198,6 +204,7 @@ export type WidgetId =
   | 'promptCacheState'
   | 'promptCacheHit'
   | 'promptCacheMisses'
+  | 'promptCacheDetail'
   | 'codexUsage'
   | 'geminiUsage'
   | 'geminiUsageAll'
@@ -345,6 +352,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   w: 'promptCacheState',
   h: 'promptCacheHit',
   x: 'promptCacheMisses',
+  d: 'promptCacheDetail',
   X: 'codexUsage',
   G: 'geminiUsage',
   '^': 'antigravityUsage',
@@ -443,6 +451,10 @@ export interface Translations {
     cache: string;
     tokenSpeedLast: string;
     cacheMiss: string;
+    /** After a token count: what the next request writes to a cold cache */
+    toRecache: string;
+    /** Labels for known `last_miss_cause` names; an unlisted one shows as its own name */
+    cacheCauses: Record<string, string>;
     toLimit: string;
     pace: string;
     draft: string;
@@ -648,6 +660,8 @@ export interface AgentStatusData {
      * it inherits the main conversation's model or can't be resolved.
      */
     model?: string;
+    /** Epoch ms */
+    startedAt?: number;
   }>;
   completed: number;
 }
@@ -699,6 +713,19 @@ export interface PromptCacheData {
   misses: number;
   /** When the cached prefix goes cold (epoch ms); undefined when unknown */
   expiresAt?: number;
+}
+
+/**
+ * What cache misses cost this session, and what a cold cache will cost next
+ * @invariant at least one of the token counts is above 0 (enforced in widget)
+ */
+export interface PromptCacheDetailData {
+  /** Tokens the next request re-caches; 0 while the cache is warm */
+  toRecache: number;
+  /** Tokens this session's misses wrote to the cache again */
+  missed: number;
+  /** Likely causes of the last miss, as named by Claude Code */
+  causes: string[];
 }
 
 /**
@@ -961,8 +988,10 @@ export interface ApiDurationData {
  */
 export interface VimModeData {
   /** Vim mode */
-  mode: 'NORMAL' | 'INSERT';
+  mode: VimMode;
 }
+
+export type VimMode = 'NORMAL' | 'INSERT' | 'VISUAL' | 'VISUAL LINE';
 
 /**
  * Last prompt data - most recent user prompt in this session
@@ -1039,6 +1068,7 @@ export type WidgetData =
   | DepletionTimeData
   | CacheHitData
   | PromptCacheData
+  | PromptCacheDetailData
   | CodexUsageData
   | GeminiUsageData
   | GeminiUsageAllData
@@ -1068,7 +1098,7 @@ export type WidgetData =
  * Transcript entry from JSONL file
  */
 export interface TranscriptEntry {
-  type: 'assistant' | 'user' | 'tool_result' | 'system';
+  type: 'assistant' | 'user' | 'tool_result' | 'system' | 'attachment' | 'queue-operation';
   timestamp?: string;
   /** True for subagent records written into the main transcript (older Claude Code) */
   isSidechain?: boolean;
@@ -1076,6 +1106,13 @@ export interface TranscriptEntry {
   isMeta?: boolean;
   /** Session name set by /rename command */
   customTitle?: string;
+  /** `attachment` records; a message queued while Claude was working is a `queued_command` */
+  attachment?: { type?: string; prompt?: unknown };
+  /** `queue-operation` records: `enqueue` carries the queued message */
+  operation?: string;
+  content?: unknown;
+  /** A tool_result record's outcome in structured form; a string when the tool failed */
+  toolUseResult?: unknown;
   message?: {
     /** Model that produced an assistant record */
     model?: string;
@@ -1128,7 +1165,7 @@ export interface ParsedTranscript {
   lastTodoWriteInput: unknown;
   /** Active agent (Task) tool IDs */
   activeAgentIds: Set<string>;
-  /** Completed agent count */
+  /** Agent calls that returned; a background agent's call returns at launch, not when it ends */
   completedAgentCount: number;
   /** Tasks from TaskCreate/TaskUpdate, keyed by sequential ID */
   tasks: Map<string, { subject: string; status: string }>;
@@ -1218,11 +1255,15 @@ export interface ToolErrorRecord {
 export interface BackgroundTask {
   kind: 'bash' | 'agent' | 'other';
   description?: string;
+  /** Launch, or the last time a finished agent was sent back to work */
   startedAt: number;
   /** `running` until a task-notification arrives, then its `<status>` */
   status: string;
   summary?: string;
   endedAt?: number;
+  /** `agent` only: the Agent call's `subagent_type` and `model` */
+  agentType?: string;
+  agentModel?: string;
 }
 
 /**

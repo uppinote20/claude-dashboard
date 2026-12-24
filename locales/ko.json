@@ -39,6 +39,17 @@
     "cache": "캐시",
     "tokenSpeedLast": "최근",
     "cacheMiss": "miss",
+    "toRecache": "재캐시 예정",
+    "cacheCauses": {
+      "tools_changed": "도구 변경",
+      "system_prompt_changed": "시스템 프롬프트 변경",
+      "model_changed": "모델 변경",
+      "effort_changed": "effort 변경",
+      "fast_mode_changed": "fast 모드 변경",
+      "ttl_expired_5m": "5분 만료",
+      "ttl_expired_1h": "1시간 만료",
+      "likely_server_side": "서버 쪽"
+    },
     "toLimit": "후",
     "pace": "페이스",
     "draft": "초안",

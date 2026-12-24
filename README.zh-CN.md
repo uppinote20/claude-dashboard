@@ -68,7 +68,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `contextPercentage` | 仅百分比（`context` 的子小部件） |
 | | `contextUsage` | 仅 token 计数，例如 `306K/400K`（`context` 的子小部件）。分母是百分比所依据的窗口：自 Claude Code 2.1.336 起为自动压缩窗口，关闭自动压缩时为完整窗口 |
 | | `cost` | 会话费用（美元） |
-| | `projectInfo` | 目录 + git 分支（可点击 OSC8 链接）+ ahead/behind（↑↓），project_dir 的子路径，工作树指示器（🌳） |
+| | `projectInfo` | 目录 + git 分支（可点击 OSC8 链接）+ ahead/behind（↑↓），project_dir 的子路径，工作树指示器（🌳，任何 git 链接工作树） |
 | | `pullRequest` | 当前分支的开放 PR（GitLab 为 MR），以可点击链接显示评审状态：`PR #1234 ✓` 已批准 / `✗` 要求修改 / `○` 待评审 / `draft` 草稿。来自 `pr` 字段，Claude Code ≥ 2.1.145；没有开放 PR 时以及在模组窗格/条带中隐藏。不在任何预设中，用 `o` 启用 |
 | **速率限制** | `rateLimit5h` | 5 小时速率限制及重置倒计时；已验证的 Ultra 账户隐藏此部件（无 5 小时限制）；API 密钥、Bedrock/Vertex/Foundry 和网关会话中同样隐藏 |
 | | `rateLimit7d` | 7 天速率限制（Pro、Max 和 Ultra） |
@@ -82,7 +82,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `lastPrompt` | 最后一次用户提示及时间戳 |
 | | `configCounts` | CLAUDE.md、AGENTS.md、规则、MCP、钩子、+Dirs |
 | **活动** | `toolActivity` | 运行中/已完成的工具及其目标（例如 `Read(app.ts)`） |
-| | `agentStatus` | 子智能体进度及解析后的模型，例如 `Explore(Opus)`（来自 Agent 工具的 `model` 参数或 `CLAUDE_CODE_SUBAGENT_MODEL`） |
+| | `agentStatus` | 运行中的子智能体（包括后台运行的），附解析后的模型和启动后经过的时间，例如 `Explore(Opus): Searching codebase 2m05s`（模型来自 Agent 工具的 `model` 参数或 `CLAUDE_CODE_SUBAGENT_MODEL`） |
 | | `todoProgress` | 待办事项完成率。较新的模型默认不提供待办工具（Claude Code ≥ 2.1.233），因此除非设置 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`，否则保持隐藏 |
 | **分析** | `burnRate` | 每分钟 token 消耗量，会话平均值（输入 + 缓存写入 + 输出） |
 | | `cacheHit` | 缓存命中率百分比（最近一次请求） |
@@ -90,6 +90,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `promptCacheState` | 仅温热/冷图标 + 剩余时间，例如 `♨️ 4m`（`promptCache` 的子小部件） |
 | | `promptCacheHit` | 仅会话缓存命中率，例如 `91%`（`promptCache` 的子小部件） |
 | | `promptCacheMisses` | 仅未命中次数，例如 `miss 2`；为 0 时隐藏（`promptCache` 的子小部件） |
+| | `promptCacheDetail` | 本次会话因缓存未命中而重新写入的 token 数，以及最近一次的可能原因，例如 `miss 45K (tools changed)`；缓存变冷后还会显示下一次请求将重新缓存的 token 数：`❄️ 120K to re-cache`。没有可显示的内容时隐藏。不在任何预设中；使用 `d` 启用 |
 | | `depletionTime` | 按当前速度 5h 或 7d 限额耗尽的时间（取先到者），仅当早于重置时间时显示¹ |
 | | `pace` | 5h/7d 限额相对匀速消耗的超前（⇡）或落后（⇣）程度，例如 `Pace: 5h ⇡40% 7d ⇣8%`：已用百分比减去窗口已过时间百分比（百分点）。不在任何预设中，用 `r` 启用 |
 | **多 CLI** | `codexUsage` | OpenAI Codex CLI 用量（未安装时自动隐藏）² |
@@ -113,7 +114,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | **信息** | `linesChanged` | 未提交的行增减，包括未跟踪文件（+N -N） |
 | | `outputStyle` | 当前输出风格（"default" 时隐藏） |
 | | `version` | Claude Code 版本显示 |
-| | `vimMode` | Vim 模式（NORMAL/INSERT），禁用 vim 时自动隐藏 |
+| | `vimMode` | Vim 模式（NORMAL/INSERT/VISUAL/VISUAL LINE），禁用 vim 时自动隐藏 |
 | | `apiDuration` | API 时间占总会话时间的百分比 |
 
 > ¹ 按限额窗口至今的平均速率计算，因此包含其他会话的用量。窗口的前 5%（5h 为 15 分钟，7d 约 8 小时）内隐藏。

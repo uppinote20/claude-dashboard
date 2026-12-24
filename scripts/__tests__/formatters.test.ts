@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatTokens,
+  tokenCount,
   formatCost,
   formatTimeRemaining,
   shortenModelName,
@@ -16,6 +17,13 @@ import type { Translations } from '../types.js';
 import { MOCK_TRANSLATIONS } from './fixtures.js';
 
 describe('formatters', () => {
+  describe('tokenCount', () => {
+    it('keeps a positive finite count and reads anything else as 0', () => {
+      expect(tokenCount(1500)).toBe(1500);
+      for (const bad of [0, -1, NaN, Infinity, '5', null, undefined]) expect(tokenCount(bad)).toBe(0);
+    });
+  });
+
   describe('formatTokens', () => {
     it('should return raw number for small values', () => {
       expect(formatTokens(0)).toBe('0');

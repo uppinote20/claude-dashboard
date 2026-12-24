@@ -4,6 +4,7 @@
  * @handbook 9.5-pane-views
  * @tested scripts/__tests__/transcript-parser.test.ts
  * @tested scripts/__tests__/transcript-views.test.ts
+ * @tested scripts/__tests__/agent-status.test.ts
  * @tested scripts/__tests__/widgets.test.ts
  * Uses incremental parsing: remembers last byte offset and only parses new content.
  * The status line is a fresh process per render, so the parse state is also persisted
@@ -23,7 +24,7 @@ import type {
   AgentStatusData,
   TurnRecord,
 } from '../types.js';
-import { truncate } from './formatters.js';
+import { tokenCount, truncate } from './formatters.js';
 import { fileCachePath, saveFileCache } from './file-cache.js';
 import { hashToken } from './hash.js';
 import { VERSION } from '../version.js';
@@ -111,10 +112,14 @@ const FILE_WRITE_TOOLS: Record<string, string> = {
 const COMMAND_ARGS_RE = /<command-args>([^<]*)<\/command-args>/;
 const BASH_INPUT_RE = /^<bash-input>([\s\S]*?)<\/bash-input>/;
 const SYSTEM_REMINDER_RE = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
-const BACKGROUND_ID_RE = /running in background with ID: ([\w-]+)/;
-/** Tools that can return `running in background with ID: …` instead of their output. */
-const BACKGROUND_TOOLS = new Set(['Bash', 'Monitor']);
-const ASYNC_AGENT_ID_RE = /launched[\s\S]*?agentId: ([\w-]+)/i;
+
+/** The Agent call's input kept by retainToolInput */
+interface AgentToolInput {
+  description?: string;
+  subagent_type?: string;
+  /** Per-invocation model override */
+  model?: string;
+}
 
 /** `Agent` in current Claude Code; `Task` is the pre-rename name still found in older transcripts. */
 function isAgentTool(name: string): boolean {
@@ -204,13 +209,51 @@ function xmlTag(text: string, tag: string): string | undefined {
   return end < 0 ? undefined : text.slice(start + open.length, end).trim();
 }
 
+/** The fields of a record's `toolUseResult` that tell about background tasks */
+interface ToolOutcome {
+  status?: string;
+  agentId?: string;
+  backgroundTaskId?: string;
+  taskId?: string;
+  /** SendMessage put this finished agent back to work */
+  resumedAgentId?: string;
+}
+
+/**
+ * The id under which a tool call goes on after its result, as task notifications name it.
+ * Read from the structured outcome: the result text is worded differently per case, and a
+ * command's output can contain the same words.
+ */
+function launchedTaskId(toolName: string, outcome: ToolOutcome): string | undefined {
+  if (isAgentTool(toolName)) return outcome.status === 'async_launched' ? outcome.agentId : undefined;
+  if (toolName === 'Bash') return outcome.backgroundTaskId;
+  if (toolName === 'Monitor') return outcome.taskId;
+  return undefined;
+}
+
+function isTaskNotification(text: unknown): text is string {
+  return typeof text === 'string' && text.trimStart().startsWith('<task-notification>');
+}
+
+/**
+ * A message queued while Claude was working. It is recorded when it enters the queue and, once
+ * Claude has read it, as an attachment; it never becomes a user entry of its own.
+ */
+function queuedMessage(entry: TranscriptEntry): unknown {
+  if (entry.type === 'queue-operation') return entry.operation === 'enqueue' ? entry.content : undefined;
+  if (entry.type === 'attachment' && entry.attachment?.type === 'queued_command') return entry.attachment.prompt;
+  return undefined;
+}
+
 /** Apply a `<task-notification>` (background job or async agent came to rest). */
 function applyTaskNotification(existing: ParsedTranscript, text: string, at: number): void {
   const id = xmlTag(text, 'task-id');
   if (!id) return;
   const task = existing.backgroundTasks.get(id);
-  if (!task) return;
-  task.status = xmlTag(text, 'status') ?? 'completed';
+  // Without a status it reports an event of a monitor that is still running.
+  const status = xmlTag(text, 'status');
+  if (!task || !status) return;
+  task.status = status;
   const summary = xmlTag(text, 'summary');
   if (summary) task.summary = oneLine(summary, LINE_MAX_CHARS);
   task.endedAt = at;
@@ -384,7 +427,7 @@ function processEntries(
             existing.lastTodoWriteInput = tool.input;
           }
 
-          if (isMain) trackToolResult(existing, block, tool, Number.isFinite(at) ? at : Date.now());
+          if (isMain) trackToolResult(existing, block, tool, entry.toolUseResult, Number.isFinite(at) ? at : Date.now());
 
           // Apply pending TaskCreate on result
           const pendingCreate = existing.pendingTaskCreates.get(block.tool_use_id);
@@ -433,11 +476,15 @@ function trackThread(existing: ParsedTranscript, entry: TranscriptEntry, at: num
     return;
   }
 
+  const noticeAt = Number.isFinite(at) ? at : Date.now();
+  const queued = queuedMessage(entry);
+  if (isTaskNotification(queued)) applyTaskNotification(existing, queued, noticeAt);
+
   if (entry.type !== 'user' || entry.message?.content === undefined) return;
 
   const text = promptText(entry.message.content);
-  const isNotification = text?.trimStart().startsWith('<task-notification>') ?? false;
-  if (isNotification) applyTaskNotification(existing, text!, Number.isFinite(at) ? at : Date.now());
+  const isNotification = isTaskNotification(text);
+  if (isNotification) applyTaskNotification(existing, text, noticeAt);
   const prompt = text === null || isNotification || entry.isMeta ? null : classifyText(text);
 
   // A tool result (no prompt text), a notification, or a prompt sends the thread back to
@@ -456,9 +503,9 @@ function trackToolResult(
   existing: ParsedTranscript,
   block: ContentBlock,
   tool: ReturnType<ParsedTranscript['toolUses']['get']>,
+  toolUseResult: unknown,
   at: number
 ): void {
-  // The result text is read only where it matters: most results are Read/Grep output.
   if (block.is_error) {
     pushCapped(
       existing.toolErrors,
@@ -477,17 +524,24 @@ function trackToolResult(
     capMap(existing.touchedFiles, MAX_TOUCHED_FILES);
   }
 
-  const isAgent = isAgentTool(tool.name);
-  if (!isAgent && !BACKGROUND_TOOLS.has(tool.name)) return;
-  const text = toolResultText(block.content);
-  const id = text.match(isAgent ? ASYNC_AGENT_ID_RE : BACKGROUND_ID_RE)?.[1];
+  if (!toolUseResult || typeof toolUseResult !== 'object') return;
+  const outcome = toolUseResult as ToolOutcome;
+
+  const resumed = outcome.resumedAgentId ? existing.backgroundTasks.get(outcome.resumedAgentId) : undefined;
+  if (resumed) Object.assign(resumed, { status: 'running', startedAt: at, endedAt: undefined, summary: undefined });
+
+  const id = launchedTaskId(tool.name, outcome);
   if (id) {
-    const description = (tool.input as { description?: unknown } | undefined)?.description;
+    const isAgent = isAgentTool(tool.name);
+    const input = tool.input as AgentToolInput | undefined;
+    const description: unknown = input?.description;
     existing.backgroundTasks.set(id, {
       kind: isAgent ? 'agent' : tool.name === 'Bash' ? 'bash' : 'other',
       description: typeof description === 'string' ? oneLine(description, LINE_MAX_CHARS) : tool.target,
       startedAt: at,
       status: 'running',
+      agentType: input?.subagent_type,
+      agentModel: input?.model,
     });
     capMap(existing.backgroundTasks, MAX_BACKGROUND_TASKS);
   }
@@ -496,11 +550,6 @@ function trackToolResult(
 /** A request counts toward session totals only once it has both output and a span. */
 function isMeasured(outputTokens: number, durationMs?: number): boolean {
   return outputTokens > 0 && durationMs !== undefined && durationMs > 0;
-}
-
-/** Positive finite token count, or 0 for missing, invalid, or zero values. */
-function tokenCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 /**
@@ -929,32 +978,35 @@ export async function getTranscript(ctx: WidgetContext): Promise<ParsedTranscrip
 }
 
 /**
- * Extract agent status from incrementally tracked fields.
- * O(a) where a = number of active agents (typically 0-5).
+ * Extract agent status from incrementally tracked fields: agents the main thread waits on,
+ * then background ones without an end notification. Of those, the `stale` ids (see
+ * staleTaskIds) are neither active nor completed.
+ * O(a + b) where a = active agents (typically 0-5), b = tracked background tasks (capped).
  */
 export function extractAgentStatus(
-  transcript: ParsedTranscript
+  transcript: ParsedTranscript,
+  stale: ReadonlySet<string> = new Set()
 ): AgentStatusData {
   const active: AgentStatusData['active'] = [];
+  const add = (type?: string, model?: string, description?: string, startedAt?: number) =>
+    active.push({ name: type || 'Agent', description, model: resolveSubagentModel(type, model), startedAt });
 
   for (const id of transcript.activeAgentIds) {
     const tool = transcript.toolUses.get(id);
     if (!tool) continue;
-    const input = tool.input as {
-      description?: string;
-      subagent_type?: string;
-      /** Per-invocation model override passed to the Agent tool */
-      model?: string;
-    } | undefined;
-    const subagentType = input?.subagent_type;
-    active.push({
-      name: subagentType || 'Agent',
-      description: input?.description,
-      model: resolveSubagentModel(subagentType, input?.model),
-    });
+    const input = tool.input as AgentToolInput | undefined;
+    add(input?.subagent_type, input?.model, input?.description, tool.timestamp ? Date.parse(tool.timestamp) : undefined);
   }
 
-  return { active, completed: transcript.completedAgentCount };
+  let inBackground = 0;
+  for (const [id, task] of transcript.backgroundTasks) {
+    if (task.kind !== 'agent' || task.status !== 'running') continue;
+    inBackground++;
+    if (!stale.has(id)) add(task.agentType, task.agentModel, task.description, task.startedAt);
+  }
+
+  // Their calls already returned, at launch
+  return { active, completed: transcript.completedAgentCount - inBackground };
 }
 
 /** Built-in subagent types whose model follows the standard resolution order. */

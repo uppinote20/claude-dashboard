@@ -1,5 +1,5 @@
 /**
- * Subagent scan for the pane's agents and files views.
+ * Subagent scan for the pane's agents and files views, and the check for background tasks that died.
  * Claude Code writes each subagent's transcript next to the session's own:
  * `<session>.jsonl` → `<session>/subagents/agent-<id>.jsonl`, with `agent-<id>.meta.json`
  * (`agentType`, `description`, `toolUseId`) beside it. Each transcript goes through
@@ -7,11 +7,12 @@
  * the bytes appended since the last one.
  * @handbook 9.5-pane-views
  * @tested scripts/__tests__/subagents.test.ts
+ * @tested scripts/__tests__/agent-status.test.ts
  */
 
 import { readdir, readFile, stat } from 'fs/promises';
 import { join } from 'path';
-import type { BackgroundTask, TouchedFile } from '../types.js';
+import type { BackgroundTask, ParsedTranscript, TouchedFile } from '../types.js';
 import { getRunningTools, parseTranscript, toolLabel } from './transcript-parser.js';
 
 type SubagentStatus = 'running' | 'done' | 'failed' | 'stale';
@@ -33,14 +34,46 @@ export interface SubagentInfo {
   touchedFiles: Map<string, TouchedFile>;
 }
 
-/** A running agent with no transcript write for this long is shown as stale. */
+/** Something marked running that has written nothing for this long is shown as stale. */
 export const STALE_AFTER_MS = 10 * 60 * 1000;
+
+export function isQuiet(lastWrite: number, now: number): boolean {
+  return now - lastWrite > STALE_AFTER_MS;
+}
+
 const MAX_SUBAGENTS = 20;
 
 const META_SUFFIX = '.meta.json';
 
 function subagentsDir(transcriptPath: string): string {
   return join(transcriptPath.replace(/\.jsonl$/, ''), 'subagents');
+}
+
+async function lastWrite(dir: string, base: string): Promise<number | undefined> {
+  return (await stat(join(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs;
+}
+
+/**
+ * Background tasks marked running that look dead: no end notification and nothing written for
+ * STALE_AFTER_MS, as after a killed session. An agent is judged by its own transcript, which
+ * goes on while the main thread waits; other jobs have none, so by the main thread's.
+ */
+export async function staleTaskIds(
+  transcriptPath: string,
+  transcript: ParsedTranscript,
+  now = Date.now()
+): Promise<Set<string>> {
+  const dir = subagentsDir(transcriptPath);
+  const stale = new Set<string>();
+  await Promise.all(
+    [...transcript.backgroundTasks].map(async ([id, task]) => {
+      // A younger task cannot have been quiet that long, so most renders need no stat.
+      if (task.status !== 'running' || !isQuiet(task.startedAt, now)) return;
+      const last = task.kind === 'agent' ? await lastWrite(dir, `agent-${id}`) : transcript.lastEntryAt;
+      if (isQuiet(last ?? task.startedAt, now)) stale.add(id);
+    })
+  );
+  return stale;
 }
 
 async function readMeta(path: string): Promise<{ agentType?: string; description?: string } | null> {
@@ -60,7 +93,7 @@ async function scanOne(dir: string, base: string, mtime: number, now: number): P
   if (!meta || !parsed) return null;
 
   let status: SubagentStatus = parsed.lastStopReason === 'end_turn' ? 'done' : 'running';
-  if (status === 'running' && now - mtime > STALE_AFTER_MS) status = 'stale';
+  if (status === 'running' && isQuiet(mtime, now)) status = 'stale';
 
   const running = getRunningTools(parsed).at(-1);
   return {
@@ -113,7 +146,7 @@ export async function listSubagents(
   // hundreds, and a running agent is always among the newest writes.
   const bases = files.filter((f) => f.endsWith(META_SUFFIX)).map((f) => f.slice(0, -META_SUFFIX.length));
   const withMtime = await Promise.all(
-    bases.map(async (base) => ({ base, mtime: (await stat(join(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
+    bases.map(async (base) => ({ base, mtime: await lastWrite(dir, base) }))
   );
   const recent = withMtime
     .filter((x): x is { base: string; mtime: number } => x.mtime !== undefined)

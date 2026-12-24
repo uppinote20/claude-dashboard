@@ -98,7 +98,7 @@ claude-dashboard/
 │       ├── progress-bar.ts  # Progress bar rendering
 │       ├── session.ts       # Session duration tracking
 │       ├── budget.ts        # Budget tracking utilities
-│       ├── subagents.ts     # Subagent transcript scan (agent-*.jsonl + .meta.json)
+│       ├── subagents.ts     # Subagent transcript scan (agent-*.jsonl + .meta.json), stale background tasks
 │       ├── band-marker.ts   # Per-session band heartbeat marker (band-<sessionId>)
 │       ├── render-mode.ts   # Mod pane/band render mode detection
 │       └── transcript-parser.ts # Transcript JSONL parsing
@@ -187,12 +187,12 @@ interface Widget<T extends WidgetData> {
 | `rateLimit7dSonnet` | API | 7-day Sonnet limit (Max). Deprecated ~2026-06: merged into the unified weekly bucket at Sonnet 5 launch; API returns null so the widget stays hidden until the field returns |
 | `rateLimit7dFable` | API | 7-day Fable limit (Max/Ultra) |
 | `spendLimit` | stdin | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
-| `projectInfo` | stdin + git | Directory + branch + ahead/behind (↑↓), subpath when CWD differs from project_dir, worktree indicator |
+| `projectInfo` | stdin + git | Directory + branch + ahead/behind (↑↓), subpath when CWD differs from project_dir, worktree indicator (`worktree.name` of a worktree session, else `workspace.git_worktree` of any linked worktree; name omitted when it equals the directory) |
 | `pullRequest` | stdin | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | `configCounts` | filesystem + stdin | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs |
 | `sessionDuration` | file | Session duration |
 | `toolActivity` | transcript | Tool tracking with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
-| `agentStatus` | transcript + env | Agent tracking (`Agent`/legacy `Task` tool). Shows the subagent's model when resolvable: per-invocation `model` param, or `CLAUDE_CODE_SUBAGENT_MODEL` for built-in `general-purpose`/`claude` (FORCE pins all but `fork`/`Explore`). Hidden suffix when it inherits |
+| `agentStatus` | transcript + env | Agent tracking (`Agent`/legacy `Task` tool) with time since launch. A background agent counts as running until its `<task-notification>`; one that has written nothing for 10 minutes is dropped. Shows the subagent's model when resolvable: per-invocation `model` param, or `CLAUDE_CODE_SUBAGENT_MODEL` for built-in `general-purpose`/`claude` (FORCE pins all but `fork`/`Explore`). Hidden suffix when it inherits |
 | `todoProgress` | transcript | Todo completion. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 | `burnRate` | transcript | Session-average tokens per minute: input + cache write + output summed from the transcript (cache reads excluded) over the time since the transcript's first entry |
 | `cacheHit` | stdin | Cache hit rate percentage (last request, from `context_window.current_usage`) |
@@ -200,6 +200,7 @@ interface Widget<T extends WidgetData> {
 | `promptCacheState` | stdin | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | stdin | Session `hit_ratio` % only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | stdin | `miss N` only, empty at 0 (sub-widget of `promptCache`) |
+| `promptCacheDetail` | stdin | What misses cost: `miss 45K (tools changed)` from `miss_recache_tokens` + `last_miss_cause` (≥ 2.1.260; labels in `cacheCauses`, unknown names spelled out), and while cold `❄️ 120K to re-cache` from `recache_tokens_if_cold`. Not in any preset; opt in with `d` |
 | `depletionTime` | stdin / API | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset, i.e. while `pace` is ⇡. Average rate over the window so far (`utils/limit-window.ts`, shared with `pace`); hidden in the first 5% of a window |
 | `pace` | stdin / API | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | Codex API | OpenAI Codex CLI usage (model + rate-limit windows). Windows are labeled from `limit_window_seconds`, not response position — Plus returns 5h + 7d, Pro a single 7d |
@@ -220,7 +221,7 @@ interface Widget<T extends WidgetData> {
 | `sessionName` | transcript | Session name from /rename command |
 | `todayCost` | stdin + file | Total spending across all sessions today |
 | `lastPrompt` | transcript | Last user prompt with timestamp |
-| `vimMode` | stdin | Vim mode (NORMAL/INSERT), hidden when vim disabled |
+| `vimMode` | stdin | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), hidden when vim disabled |
 | `apiDuration` | stdin | API time as % of session time |
 | `peakHours` | system clock | Peak hours indicator with countdown (weekdays 5-11 AM PT) |
 | `tagStatus` | git | Distance (commits ahead) from matched git tags. Supports multiple glob patterns via `tagPatterns` config (default `["v*"]`). Hidden when no pattern matches. |
@@ -288,6 +289,7 @@ Quick widget layout via single-character shorthand. Set `"preset"` in config, us
 | `x` | promptCacheMisses | `q` | tokenSpeedLast |
 | `u` | account | `s` | spendLimit |
 | `r` | pace | `o` | pullRequest |
+| `d` | promptCacheDetail | | |
 
 ### Theme System
 

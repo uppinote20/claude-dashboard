@@ -6,9 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderOverview } from '../views/overview.js';
 import { codexUsageWidget } from '../widgets/codex-usage.js';
 import type { Config, UsageLimits, WidgetContext, WidgetId } from '../types.js';
-import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS } from './fixtures.js';
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS, stripAnsi } from './fixtures.js';
 
 // Widgets that touch the filesystem, git or other CLIs; tests opt back in where needed.
 const IO_WIDGETS: WidgetId[] = [
@@ -33,7 +31,7 @@ function ctx(rateLimits: UsageLimits | null, config: Partial<Config> = {}): Widg
 }
 
 async function render(rateLimits: UsageLimits | null, config: Partial<Config> = {}): Promise<string[]> {
-  return strip(await renderOverview(ctx(rateLimits, config))).split('\n');
+  return stripAnsi(await renderOverview(ctx(rateLimits, config))).split('\n');
 }
 
 describe('renderOverview', () => {
@@ -52,7 +50,7 @@ describe('renderOverview', () => {
       ...MOCK_TRANSLATIONS,
       labels: { ...MOCK_TRANSLATIONS.labels, '5h': '5시간', '7d_all': '7일', '7d_fable': '7일-F' },
     };
-    const out = strip(await renderOverview({ ...ctx(LIMITS), translations })).split('\n');
+    const out = stripAnsi(await renderOverview({ ...ctx(LIMITS), translations })).split('\n');
     const columns = out
       .filter((l) => /[█░]{20}/.test(l))
       .slice(0, 3)
@@ -69,7 +67,7 @@ describe('renderOverview', () => {
 
   it('draws the gateway spend limit instead of a warning', async () => {
     const stdin = { ...MOCK_STDIN, rate_limits: { spend_limit: { used_percentage: 50, resets_at: 0 } } };
-    const lines = strip(await renderOverview({ ...ctx(null), stdin })).split('\n');
+    const lines = stripAnsi(await renderOverview({ ...ctx(null), stdin })).split('\n');
     expect(lines).toContainEqual(expect.stringMatching(/^ {2}Spend {3}█{10}░{10} {2}50%$/));
     expect(lines.some((l) => l.includes('⚠️'))).toBe(false);
   });

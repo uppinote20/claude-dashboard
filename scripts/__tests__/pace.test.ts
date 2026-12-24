@@ -5,9 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { paceWidget } from '../widgets/pace.js';
 import type { UsageLimits, WidgetContext } from '../types.js';
-import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS, NOW, limitAt, stubSubscriptionEnv } from './fixtures.js';
-
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS, NOW, limitAt, stubSubscriptionEnv, stripAnsi } from './fixtures.js';
 
 const ctx = (limits: Partial<UsageLimits> | null): WidgetContext => ({
   stdin: MOCK_STDIN,
@@ -36,11 +34,11 @@ describe('paceWidget', () => {
       five_hour: limitAt(60, 4),
       seven_day: limitAt(42, 84),
     });
-    expect(strip(out!)).toBe('Pace: 5h ⇡40% 7d ⇣8%');
+    expect(stripAnsi(out!)).toBe('Pace: 5h ⇡40% 7d ⇣8%');
   });
 
   it('shows the remaining window when the other is missing', async () => {
-    expect(strip((await render({ seven_day: limitAt(50, 84) }))!)).toBe('Pace: 7d ±0%');
+    expect(stripAnsi((await render({ seven_day: limitAt(50, 84) }))!)).toBe('Pace: 7d ±0%');
   });
 
   it('colors by how far usage runs ahead', async () => {

@@ -10,7 +10,7 @@ import type { WidgetContext } from '../types.js';
 import type { SessionView } from '../mod/toggle.js';
 import { colorize, getTheme } from '../utils/colors.js';
 import { getTranscript } from '../utils/transcript-parser.js';
-import { listSubagents } from '../utils/subagents.js';
+import { listSubagents, staleTaskIds } from '../utils/subagents.js';
 import { makeViewContext } from './shared.js';
 import { renderTurns } from './turns.js';
 import { renderAgents } from './agents.js';
@@ -46,7 +46,7 @@ export async function renderPaneView(view: SessionView, ctx: WidgetContext, now 
       lines = renderErrors(v);
       break;
     case 'bg':
-      lines = renderBackground(v);
+      lines = renderBackground(v, await staleTaskIds(transcriptPath, transcript, now));
       break;
     default: {
       // Compile-time exhaustiveness: a new SessionView without a case fails to build here.
