@@ -1170,6 +1170,9 @@ function normalizeModelId(modelId) {
 }
 
 // scripts/utils/formatters.ts
+function tokenCount(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
 function formatTokens(tokens) {
   if (tokens >= 1e6) {
     const value = tokens / 1e6;
@@ -2202,9 +2205,6 @@ var FILE_WRITE_TOOLS = {
 var COMMAND_ARGS_RE = /<command-args>([^<]*)<\/command-args>/;
 var BASH_INPUT_RE = /^<bash-input>([\s\S]*?)<\/bash-input>/;
 var SYSTEM_REMINDER_RE = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
-var BACKGROUND_ID_RE = /running in background with ID: ([\w-]+)/;
-var BACKGROUND_TOOLS = /* @__PURE__ */ new Set(["Bash", "Monitor"]);
-var ASYNC_AGENT_ID_RE = /launched[\s\S]*?agentId: ([\w-]+)/i;
 function isAgentTool(name) {
   return name === "Agent" || name === "Task";
 }
@@ -2260,12 +2260,27 @@ function xmlTag(text, tag) {
   const end = text.indexOf(`</${tag}>`, start);
   return end < 0 ? void 0 : text.slice(start + open4.length, end).trim();
 }
+function launchedTaskId(toolName, outcome) {
+  if (isAgentTool(toolName)) return outcome.status === "async_launched" ? outcome.agentId : void 0;
+  if (toolName === "Bash") return outcome.backgroundTaskId;
+  if (toolName === "Monitor") return outcome.taskId;
+  return void 0;
+}
+function isTaskNotification(text) {
+  return typeof text === "string" && text.trimStart().startsWith("<task-notification>");
+}
+function queuedMessage(entry) {
+  if (entry.type === "queue-operation") return entry.operation === "enqueue" ? entry.content : void 0;
+  if (entry.type === "attachment" && entry.attachment?.type === "queued_command") return entry.attachment.prompt;
+  return void 0;
+}
 function applyTaskNotification(existing, text, at) {
   const id = xmlTag(text, "task-id");
   if (!id) return;
   const task = existing.backgroundTasks.get(id);
-  if (!task) return;
-  task.status = xmlTag(text, "status") ?? "completed";
+  const status = xmlTag(text, "status");
+  if (!task || !status) return;
+  task.status = status;
   const summary = xmlTag(text, "summary");
   if (summary) task.summary = oneLine(summary, LINE_MAX_CHARS);
   task.endedAt = at;
@@ -2384,7 +2399,7 @@ function processEntries(entries, existing, sidechain = false) {
           if (tool?.name === "TodoWrite") {
             existing.lastTodoWriteInput = tool.input;
           }
-          if (isMain) trackToolResult(existing, block, tool, Number.isFinite(at) ? at : Date.now());
+          if (isMain) trackToolResult(existing, block, tool, entry.toolUseResult, Number.isFinite(at) ? at : Date.now());
           const pendingCreate = existing.pendingTaskCreates.get(block.tool_use_id);
           if (pendingCreate) {
             existing.tasks.set(pendingCreate.seqId, {
@@ -2419,10 +2434,13 @@ function trackThread(existing, entry, at) {
     if (turn2 && Number.isFinite(at)) turn2.lastAt = at;
     return;
   }
+  const noticeAt = Number.isFinite(at) ? at : Date.now();
+  const queued = queuedMessage(entry);
+  if (isTaskNotification(queued)) applyTaskNotification(existing, queued, noticeAt);
   if (entry.type !== "user" || entry.message?.content === void 0) return;
   const text = promptText(entry.message.content);
-  const isNotification = text?.trimStart().startsWith("<task-notification>") ?? false;
-  if (isNotification) applyTaskNotification(existing, text, Number.isFinite(at) ? at : Date.now());
+  const isNotification = isTaskNotification(text);
+  if (isNotification) applyTaskNotification(existing, text, noticeAt);
   const prompt = text === null || isNotification || entry.isMeta ? null : classifyText(text);
   if (text === null || isNotification || prompt !== null) existing.lastStopReason = void 0;
   if (prompt === null || !Number.isFinite(at)) return;
@@ -2430,7 +2448,7 @@ function trackThread(existing, entry, at) {
   pushCapped(existing.turns, turn, MAX_TURNS);
   existing.turnCount++;
 }
-function trackToolResult(existing, block, tool, at) {
+function trackToolResult(existing, block, tool, toolUseResult, at) {
   if (block.is_error) {
     pushCapped(
       existing.toolErrors,
@@ -2447,26 +2465,28 @@ function trackToolResult(existing, block, tool, at) {
     existing.touchedFiles.set(filePath, { edits: (prev?.edits ?? 0) + 1, lastAt: at });
     capMap(existing.touchedFiles, MAX_TOUCHED_FILES);
   }
-  const isAgent = isAgentTool(tool.name);
-  if (!isAgent && !BACKGROUND_TOOLS.has(tool.name)) return;
-  const text = toolResultText(block.content);
-  const id = text.match(isAgent ? ASYNC_AGENT_ID_RE : BACKGROUND_ID_RE)?.[1];
+  if (!toolUseResult || typeof toolUseResult !== "object") return;
+  const outcome = toolUseResult;
+  const resumed = outcome.resumedAgentId ? existing.backgroundTasks.get(outcome.resumedAgentId) : void 0;
+  if (resumed) Object.assign(resumed, { status: "running", startedAt: at, endedAt: void 0, summary: void 0 });
+  const id = launchedTaskId(tool.name, outcome);
   if (id) {
-    const description = tool.input?.description;
+    const isAgent = isAgentTool(tool.name);
+    const input = tool.input;
+    const description = input?.description;
     existing.backgroundTasks.set(id, {
       kind: isAgent ? "agent" : tool.name === "Bash" ? "bash" : "other",
       description: typeof description === "string" ? oneLine(description, LINE_MAX_CHARS) : tool.target,
       startedAt: at,
-      status: "running"
+      status: "running",
+      agentType: input?.subagent_type,
+      agentModel: input?.model
     });
     capMap(existing.backgroundTasks, MAX_BACKGROUND_TASKS);
   }
 }
 function isMeasured(outputTokens, durationMs) {
   return outputTokens > 0 && durationMs !== void 0 && durationMs > 0;
-}
-function tokenCount(value) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 function accountTokens(existing, entry, isMain, t) {
   if (!isMain) return;
@@ -2721,20 +2741,22 @@ async function getTranscript(ctx) {
   if (!transcriptPath) return null;
   return parseTranscript(transcriptPath);
 }
-function extractAgentStatus(transcript) {
+function extractAgentStatus(transcript, stale = /* @__PURE__ */ new Set()) {
   const active = [];
+  const add = (type, model, description, startedAt) => active.push({ name: type || "Agent", description, model: resolveSubagentModel(type, model), startedAt });
   for (const id of transcript.activeAgentIds) {
     const tool = transcript.toolUses.get(id);
     if (!tool) continue;
     const input = tool.input;
-    const subagentType = input?.subagent_type;
-    active.push({
-      name: subagentType || "Agent",
-      description: input?.description,
-      model: resolveSubagentModel(subagentType, input?.model)
-    });
+    add(input?.subagent_type, input?.model, input?.description, tool.timestamp ? Date.parse(tool.timestamp) : void 0);
   }
-  return { active, completed: transcript.completedAgentCount };
+  let inBackground = 0;
+  for (const [id, task] of transcript.backgroundTasks) {
+    if (task.kind !== "agent" || task.status !== "running") continue;
+    inBackground++;
+    if (!stale.has(id)) add(task.agentType, task.agentModel, task.description, task.startedAt);
+  }
+  return { active, completed: transcript.completedAgentCount - inBackground };
 }
 var ENV_DEFAULT_SUBAGENT_TYPES = /* @__PURE__ */ new Set(["general-purpose", "claude"]);
 function resolveSubagentModel(subagentType, explicitModel, env = process.env) {
@@ -2787,6 +2809,87 @@ var toolActivityWidget = {
   }
 };
 
+// scripts/utils/subagents.ts
+import { readdir as readdir4, readFile as readFile8, stat as stat7 } from "fs/promises";
+import { join as join7 } from "path";
+var STALE_AFTER_MS = 10 * 60 * 1e3;
+function isQuiet(lastWrite2, now) {
+  return now - lastWrite2 > STALE_AFTER_MS;
+}
+var MAX_SUBAGENTS = 20;
+var META_SUFFIX = ".meta.json";
+function subagentsDir(transcriptPath) {
+  return join7(transcriptPath.replace(/\.jsonl$/, ""), "subagents");
+}
+async function lastWrite(dir, base) {
+  return (await stat7(join7(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs;
+}
+async function staleTaskIds(transcriptPath, transcript, now = Date.now()) {
+  const dir = subagentsDir(transcriptPath);
+  const stale = /* @__PURE__ */ new Set();
+  await Promise.all(
+    [...transcript.backgroundTasks].map(async ([id, task]) => {
+      if (task.status !== "running" || !isQuiet(task.startedAt, now)) return;
+      const last = task.kind === "agent" ? await lastWrite(dir, `agent-${id}`) : transcript.lastEntryAt;
+      if (isQuiet(last ?? task.startedAt, now)) stale.add(id);
+    })
+  );
+  return stale;
+}
+async function readMeta(path6) {
+  try {
+    const meta = JSON.parse(await readFile8(path6, "utf-8"));
+    return meta && typeof meta === "object" ? meta : null;
+  } catch {
+    return null;
+  }
+}
+async function scanOne(dir, base, mtime, now) {
+  const [meta, parsed] = await Promise.all([
+    readMeta(join7(dir, `${base}${META_SUFFIX}`)),
+    parseTranscript(join7(dir, `${base}.jsonl`))
+  ]);
+  if (!meta || !parsed) return null;
+  let status = parsed.lastStopReason === "end_turn" ? "done" : "running";
+  if (status === "running" && isQuiet(mtime, now)) status = "stale";
+  const running = getRunningTools(parsed).at(-1);
+  return {
+    id: base.replace(/^agent-/, ""),
+    type: typeof meta.agentType === "string" ? meta.agentType : "agent",
+    description: typeof meta.description === "string" ? meta.description : void 0,
+    model: parsed.lastModel,
+    status,
+    startedAt: parsed.sessionStartTime,
+    lastAt: parsed.lastEntryAt ?? mtime,
+    tools: parsed.completedToolCount,
+    runningTool: running ? toolLabel(running.name, running.target) : void 0,
+    touchedFiles: parsed.touchedFiles
+  };
+}
+function applyNotification(agent, notified) {
+  if (agent.status === "done" || !notified || notified.status === "running") return agent;
+  return notified.status === "completed" ? { ...agent, status: "done" } : { ...agent, status: "failed", endStatus: notified.status };
+}
+var STATUS_ORDER = { running: 0, stale: 1, failed: 2, done: 3 };
+async function listSubagents(transcriptPath, now = Date.now(), limit = MAX_SUBAGENTS, notifications = /* @__PURE__ */ new Map()) {
+  const dir = subagentsDir(transcriptPath);
+  let files;
+  try {
+    files = await readdir4(dir);
+  } catch {
+    return [];
+  }
+  const bases = files.filter((f) => f.endsWith(META_SUFFIX)).map((f) => f.slice(0, -META_SUFFIX.length));
+  const withMtime = await Promise.all(
+    bases.map(async (base) => ({ base, mtime: await lastWrite(dir, base) }))
+  );
+  const recent = withMtime.filter((x) => x.mtime !== void 0).sort((a, b) => b.mtime - a.mtime).slice(0, limit);
+  const scanned = await Promise.all(recent.map(({ base, mtime }) => scanOne(dir, base, mtime, now)));
+  return scanned.filter((a) => a !== null).map((a) => applyNotification(a, notifications.get(a.id))).sort(
+    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (b.startedAt ?? 0) - (a.startedAt ?? 0)
+  );
+}
+
 // scripts/widgets/agent-status.ts
 var agentStatusWidget = {
   id: "agentStatus",
@@ -2794,7 +2897,7 @@ var agentStatusWidget = {
   async getData(ctx) {
     const transcript = await getTranscript(ctx);
     if (!transcript) return null;
-    const status = extractAgentStatus(transcript);
+    const status = extractAgentStatus(transcript, await staleTaskIds(ctx.stdin.transcript_path, transcript));
     if (status.active.length === 0 && status.completed === 0) {
       return null;
     }
@@ -2813,8 +2916,9 @@ var agentStatusWidget = {
     const modelSuffix = activeAgent.model ? `(${shortenModelName(activeAgent.model)})` : "";
     const label = `${activeAgent.name}${modelSuffix}`;
     const agentText = activeAgent.description ? `${label}: ${truncate(activeAgent.description, 20)}` : label;
+    const elapsed = activeAgent.startedAt ? ` ${colorize(formatElapsed(Date.now() - activeAgent.startedAt), theme.secondary)}` : "";
     const more = data.active.length > 1 ? ` +${data.active.length - 1}` : "";
-    return `${colorize(ICON.robot, theme.info)} ${t.widgets.agent}: ${agentText}${more}`;
+    return `${colorize(ICON.robot, theme.info)} ${t.widgets.agent}: ${agentText}${elapsed}${more}`;
   }
 };
 
@@ -3012,7 +3116,7 @@ var promptCacheMissesWidget = {
 };
 
 // scripts/utils/codex-client.ts
-import { readFile as readFile8, stat as stat7, writeFile as writeFile2, mkdir as mkdir3 } from "fs/promises";
+import { readFile as readFile9, stat as stat8, writeFile as writeFile2, mkdir as mkdir3 } from "fs/promises";
 import { execFile as execFile4 } from "child_process";
 import os2 from "os";
 import path2 from "path";
@@ -3028,7 +3132,7 @@ function isValidCodexApiResponse(data) {
 }
 async function isCodexInstalled() {
   try {
-    await stat7(CODEX_AUTH_PATH);
+    await stat8(CODEX_AUTH_PATH);
     return true;
   } catch {
     return false;
@@ -3036,11 +3140,11 @@ async function isCodexInstalled() {
 }
 async function getCodexAuth() {
   try {
-    const fileStat = await stat7(CODEX_AUTH_PATH);
+    const fileStat = await stat8(CODEX_AUTH_PATH);
     if (cachedAuth && cachedAuth.mtime === fileStat.mtimeMs) {
       return cachedAuth.data;
     }
-    const raw = await readFile8(CODEX_AUTH_PATH, "utf-8");
+    const raw = await readFile9(CODEX_AUTH_PATH, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.tokens?.access_token;
     const accountId = json?.tokens?.account_id;
@@ -3056,7 +3160,7 @@ async function getCodexAuth() {
 }
 async function getModelFromConfig() {
   try {
-    const raw = await readFile8(CODEX_CONFIG_PATH, "utf-8");
+    const raw = await readFile9(CODEX_CONFIG_PATH, "utf-8");
     const match = raw.match(/^model\s*=\s*["']([^"']+)["']\s*(?:#.*)?$/m);
     return match ? match[1] : null;
   } catch {
@@ -3065,7 +3169,7 @@ async function getModelFromConfig() {
 }
 async function getConfigMtime() {
   try {
-    const fileStat = await stat7(CODEX_CONFIG_PATH);
+    const fileStat = await stat8(CODEX_CONFIG_PATH);
     return fileStat.mtimeMs;
   } catch {
     return 0;
@@ -3073,7 +3177,7 @@ async function getConfigMtime() {
 }
 async function getCachedModel(currentMtime) {
   try {
-    const raw = await readFile8(MODEL_CACHE_PATH, "utf-8");
+    const raw = await readFile9(MODEL_CACHE_PATH, "utf-8");
     const cache = JSON.parse(raw);
     if (cache.configMtime === currentMtime && cache.model) {
       debugLog("codex", "getCachedModel: cache hit", cache.model);
@@ -3324,7 +3428,7 @@ var codexUsageWidget = {
 };
 
 // scripts/utils/gemini-client.ts
-import { readFile as readFile9, writeFile as writeFile3, stat as stat8 } from "fs/promises";
+import { readFile as readFile10, writeFile as writeFile3, stat as stat9 } from "fs/promises";
 import { execFile as execFile5 } from "child_process";
 import os3 from "os";
 import path3 from "path";
@@ -3360,7 +3464,7 @@ async function isGeminiInstalled() {
       return true;
     }
     const oauthPath = path3.join(getGeminiDir(), OAUTH_CREDS_FILE);
-    await stat8(oauthPath);
+    await stat9(oauthPath);
     return true;
   } catch {
     return false;
@@ -3409,11 +3513,11 @@ async function getTokenFromKeychain() {
 async function getCredentialsFromFile2() {
   try {
     const oauthPath = path3.join(getGeminiDir(), OAUTH_CREDS_FILE);
-    const fileStat = await stat8(oauthPath);
+    const fileStat = await stat9(oauthPath);
     if (cachedCredentials && cachedCredentials.mtime === fileStat.mtimeMs) {
       return cachedCredentials.data;
     }
-    const raw = await readFile9(oauthPath, "utf-8");
+    const raw = await readFile10(oauthPath, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.access_token;
     if (!accessToken) {
@@ -3504,7 +3608,7 @@ async function saveCredentialsToFile(credentials, rawResponse) {
     const oauthPath = path3.join(getGeminiDir(), OAUTH_CREDS_FILE);
     let existingData = {};
     try {
-      const raw = await readFile9(oauthPath, "utf-8");
+      const raw = await readFile10(oauthPath, "utf-8");
       existingData = JSON.parse(raw);
     } catch {
     }
@@ -3543,11 +3647,11 @@ var PROJECT_ID_CACHE_TTL_MS = 5 * 60 * 1e3;
 async function getGeminiSettings() {
   try {
     const settingsPath = path3.join(getGeminiDir(), SETTINGS_FILE);
-    const fileStat = await stat8(settingsPath);
+    const fileStat = await stat9(settingsPath);
     if (cachedSettings && cachedSettings.mtime === fileStat.mtimeMs) {
       return cachedSettings.data;
     }
-    const raw = await readFile9(settingsPath, "utf-8");
+    const raw = await readFile10(settingsPath, "utf-8");
     const json = JSON.parse(raw);
     const data = {
       cloudaicompanionProject: json?.cloudaicompanionProject,
@@ -3855,7 +3959,7 @@ var geminiUsageAllWidget = {
 };
 
 // scripts/utils/antigravity-client.ts
-import { readFile as readFile10, stat as stat9 } from "fs/promises";
+import { readFile as readFile11, stat as stat10 } from "fs/promises";
 import os4 from "os";
 import path4 from "path";
 var API_TIMEOUT_MS4 = 5e3;
@@ -3884,7 +3988,7 @@ function getTokenPath() {
   return path4.join(os4.homedir(), ANTIGRAVITY_DIR, OAUTH_TOKEN_FILE);
 }
 function isAntigravityInstalled() {
-  installedCheck ??= stat9(getTokenPath()).then(
+  installedCheck ??= stat10(getTokenPath()).then(
     () => true,
     () => false
   );
@@ -3903,11 +4007,11 @@ function parseExpiry(expiry) {
 async function getCredentialsFromFile3() {
   try {
     const tokenPath = getTokenPath();
-    const fileStat = await stat9(tokenPath);
+    const fileStat = await stat10(tokenPath);
     if (cachedCredentials2 && cachedCredentials2.mtime === fileStat.mtimeMs) {
       return cachedCredentials2.data;
     }
-    const raw = await readFile10(tokenPath, "utf-8");
+    const raw = await readFile11(tokenPath, "utf-8");
     const json = JSON.parse(raw);
     const accessToken = json?.token?.access_token;
     if (!accessToken) {
@@ -4044,11 +4148,11 @@ async function getValidCredentials2(fileCreds, accountKey) {
 async function getAntigravitySettings() {
   try {
     const settingsPath = path4.join(os4.homedir(), ANTIGRAVITY_DIR, SETTINGS_FILE2);
-    const fileStat = await stat9(settingsPath);
+    const fileStat = await stat10(settingsPath);
     if (cachedSettings2 && cachedSettings2.mtime === fileStat.mtimeMs) {
       return cachedSettings2.data;
     }
-    const raw = await readFile10(settingsPath, "utf-8");
+    const raw = await readFile11(settingsPath, "utf-8");
     const json = JSON.parse(raw);
     const data = {
       model: typeof json?.model === "string" ? json.model : void 0
@@ -4705,11 +4809,11 @@ var forecastWidget = {
 };
 
 // scripts/utils/budget.ts
-import { readFile as readFile11, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
-import { join as join7 } from "path";
+import { readFile as readFile12, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
+import { join as join8 } from "path";
 import { homedir as homedir3 } from "os";
-var BUDGET_DIR = join7(homedir3(), ".cache", "claude-dashboard");
-var BUDGET_FILE = join7(BUDGET_DIR, "budget.json");
+var BUDGET_DIR = join8(homedir3(), ".cache", "claude-dashboard");
+var BUDGET_FILE = join8(BUDGET_DIR, "budget.json");
 var budgetCache = null;
 var dirEnsured = false;
 var pendingRecordDaily = null;
@@ -4725,7 +4829,7 @@ async function loadBudgetState() {
   }
   const fresh = { date: today, dailyTotal: 0, sessions: {} };
   try {
-    const content = await readFile11(BUDGET_FILE, "utf-8");
+    const content = await readFile12(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
     if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
       return fresh;
@@ -4950,8 +5054,8 @@ var todayCostWidget = {
 };
 
 // scripts/utils/history-parser.ts
-import { open as open3, stat as stat10 } from "fs/promises";
-import { join as join8 } from "path";
+import { open as open3, stat as stat11 } from "fs/promises";
+import { join as join9 } from "path";
 var CHUNK = 16 * 1024;
 function resolvePastedText(display, pastedContents) {
   if (!pastedContents) return display;
@@ -4963,8 +5067,8 @@ function resolvePastedText(display, pastedContents) {
 var historyCache = null;
 async function getLastUserPrompt(sessionId) {
   try {
-    const historyPath = join8(getClaudeConfigDir(), "history.jsonl");
-    const fileStat = await stat10(historyPath);
+    const historyPath = join9(getClaudeConfigDir(), "history.jsonl");
+    const fileStat = await stat11(historyPath);
     if (historyCache && historyCache.path === historyPath && historyCache.fileSize === fileStat.size) {
       const cached = historyCache.results.get(sessionId);
       if (cached !== void 0) return cached;
@@ -5213,7 +5317,7 @@ var agentModeWidget = {
 };
 
 // scripts/widgets/account.ts
-import { readFile as readFile12, stat as stat11 } from "fs/promises";
+import { readFile as readFile13, stat as stat12 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
 var ACCOUNT_CACHE_TTL_SECONDS = 3600;
 var emailCache = null;
@@ -5222,7 +5326,7 @@ async function readAccountEmail() {
   const path6 = getClaudeJsonPath();
   let mtimeMs;
   try {
-    mtimeMs = (await stat11(path6)).mtimeMs;
+    mtimeMs = (await stat12(path6)).mtimeMs;
   } catch {
     return null;
   }
@@ -5235,7 +5339,7 @@ async function readAccountEmail() {
   }
   let email = null;
   try {
-    const value = JSON.parse(await readFile12(path6, "utf-8"))?.oauthAccount?.emailAddress;
+    const value = JSON.parse(await readFile13(path6, "utf-8"))?.oauthAccount?.emailAddress;
     email = typeof value === "string" && value.trim() || null;
   } catch (error) {
     debugLog("account", `failed to read ${path6}`, error);
@@ -5427,69 +5531,6 @@ function customLines(value, isWidget) {
   ).filter((line) => line.length > 0);
 }
 
-// scripts/utils/subagents.ts
-import { readdir as readdir4, readFile as readFile13, stat as stat12 } from "fs/promises";
-import { join as join9 } from "path";
-var STALE_AFTER_MS = 10 * 60 * 1e3;
-var MAX_SUBAGENTS = 20;
-var META_SUFFIX = ".meta.json";
-function subagentsDir(transcriptPath) {
-  return join9(transcriptPath.replace(/\.jsonl$/, ""), "subagents");
-}
-async function readMeta(path6) {
-  try {
-    const meta = JSON.parse(await readFile13(path6, "utf-8"));
-    return meta && typeof meta === "object" ? meta : null;
-  } catch {
-    return null;
-  }
-}
-async function scanOne(dir, base, mtime, now) {
-  const [meta, parsed] = await Promise.all([
-    readMeta(join9(dir, `${base}${META_SUFFIX}`)),
-    parseTranscript(join9(dir, `${base}.jsonl`))
-  ]);
-  if (!meta || !parsed) return null;
-  let status = parsed.lastStopReason === "end_turn" ? "done" : "running";
-  if (status === "running" && now - mtime > STALE_AFTER_MS) status = "stale";
-  const running = getRunningTools(parsed).at(-1);
-  return {
-    id: base.replace(/^agent-/, ""),
-    type: typeof meta.agentType === "string" ? meta.agentType : "agent",
-    description: typeof meta.description === "string" ? meta.description : void 0,
-    model: parsed.lastModel,
-    status,
-    startedAt: parsed.sessionStartTime,
-    lastAt: parsed.lastEntryAt ?? mtime,
-    tools: parsed.completedToolCount,
-    runningTool: running ? toolLabel(running.name, running.target) : void 0,
-    touchedFiles: parsed.touchedFiles
-  };
-}
-function applyNotification(agent, notified) {
-  if (agent.status === "done" || !notified || notified.status === "running") return agent;
-  return notified.status === "completed" ? { ...agent, status: "done" } : { ...agent, status: "failed", endStatus: notified.status };
-}
-var STATUS_ORDER = { running: 0, stale: 1, failed: 2, done: 3 };
-async function listSubagents(transcriptPath, now = Date.now(), limit = MAX_SUBAGENTS, notifications = /* @__PURE__ */ new Map()) {
-  const dir = subagentsDir(transcriptPath);
-  let files;
-  try {
-    files = await readdir4(dir);
-  } catch {
-    return [];
-  }
-  const bases = files.filter((f) => f.endsWith(META_SUFFIX)).map((f) => f.slice(0, -META_SUFFIX.length));
-  const withMtime = await Promise.all(
-    bases.map(async (base) => ({ base, mtime: (await stat12(join9(dir, `${base}.jsonl`)).catch(() => null))?.mtimeMs }))
-  );
-  const recent = withMtime.filter((x) => x.mtime !== void 0).sort((a, b) => b.mtime - a.mtime).slice(0, limit);
-  const scanned = await Promise.all(recent.map(({ base, mtime }) => scanOne(dir, base, mtime, now)));
-  return scanned.filter((a) => a !== null).map((a) => applyNotification(a, notifications.get(a.id))).sort(
-    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (b.startedAt ?? 0) - (a.startedAt ?? 0)
-  );
-}
-
 // scripts/views/shared.ts
 import { relative as relative2, isAbsolute, sep } from "path";
 import { homedir as homedir4 } from "os";
@@ -5498,7 +5539,7 @@ function makeViewContext(ctx, transcript, now) {
 }
 function isSessionIdle(v) {
   const last = v.transcript.lastEntryAt;
-  return last !== void 0 && v.now - last > STALE_AFTER_MS;
+  return last !== void 0 && isQuiet(last, v.now);
 }
 function header(v, icon, title, ...extra) {
   const head = `${icon} ${v.theme.bold}${title}${RESET}`;
@@ -5673,20 +5714,19 @@ function renderErrors(v) {
 // scripts/views/background.ts
 var DESCRIPTION_CHARS2 = 40;
 var SUMMARY_CHARS = 48;
-function renderBackground(v) {
+function renderBackground(v, stale) {
   const { t, theme, now } = v;
-  const tasks = [...v.transcript.backgroundTasks.values()];
+  const tasks = [...v.transcript.backgroundTasks].map(([id, task]) => ({ ...task, stale: stale.has(id) }));
   if (tasks.length === 0) return emptyView(v, ICON.hourglass, t.background, t.emptyBackground);
   tasks.sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
-  const idle = isSessionIdle(v);
-  const running = idle ? 0 : tasks.filter((x) => x.status === "running").length;
+  const running = tasks.filter((x) => x.status === "running" && !x.stale).length;
   const lines = [header(v, ICON.hourglass, t.background, `${running} ${t.running}`, String(tasks.length))];
   for (const task of tasks) {
     const description = task.description ? `"${truncate(task.description, DESCRIPTION_CHARS2)}"` : "";
     const elapsed = formatElapsed((task.endedAt ?? now) - task.startedAt);
     if (task.status === "running") {
-      const shown = idle ? "" : `  ${colorize(elapsed, theme.secondary)}`;
-      lines.push(`${runningMarker(v, idle)} ${colorize(task.kind, theme.model)}  ${description}${shown}`);
+      const shown = task.stale ? "" : `  ${colorize(elapsed, theme.secondary)}`;
+      lines.push(`${runningMarker(v, task.stale)} ${colorize(task.kind, theme.model)}  ${description}${shown}`);
       continue;
     }
     const summary = task.summary ? `  ${truncate(task.summary, SUMMARY_CHARS)}` : "";
@@ -5724,7 +5764,7 @@ async function renderPaneView(view, ctx, now = Date.now()) {
       lines = renderErrors(v);
       break;
     case "bg":
-      lines = renderBackground(v);
+      lines = renderBackground(v, await staleTaskIds(transcriptPath, transcript, now));
       break;
     default: {
       const unhandled = view;

@@ -9,7 +9,7 @@ import { homedir } from 'os';
 import type { ParsedTranscript, Translations, WidgetContext } from '../types.js';
 import { colorize, getTheme, RESET, type ThemeColors } from '../utils/colors.js';
 import { parseModelName } from '../utils/formatters.js';
-import { STALE_AFTER_MS } from '../utils/subagents.js';
+import { isQuiet } from '../utils/subagents.js';
 
 export interface ViewContext {
   ctx: WidgetContext;
@@ -25,11 +25,11 @@ export function makeViewContext(ctx: WidgetContext, transcript: ParsedTranscript
 
 /**
  * True once the main thread has written nothing for STALE_AFTER_MS: the session was left
- * or exited, so a turn or job still marked running is no longer known to be.
+ * or exited, so a turn still marked running is no longer known to be.
  */
 export function isSessionIdle(v: ViewContext): boolean {
   const last = v.transcript.lastEntryAt;
-  return last !== undefined && v.now - last > STALE_AFTER_MS;
+  return last !== undefined && isQuiet(last, v.now);
 }
 
 /** `📜 Turns · 12` plus optional trailing segments. */

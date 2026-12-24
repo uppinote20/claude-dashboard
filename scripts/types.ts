@@ -648,6 +648,8 @@ export interface AgentStatusData {
      * it inherits the main conversation's model or can't be resolved.
      */
     model?: string;
+    /** Epoch ms */
+    startedAt?: number;
   }>;
   completed: number;
 }
@@ -1068,7 +1070,7 @@ export type WidgetData =
  * Transcript entry from JSONL file
  */
 export interface TranscriptEntry {
-  type: 'assistant' | 'user' | 'tool_result' | 'system';
+  type: 'assistant' | 'user' | 'tool_result' | 'system' | 'attachment' | 'queue-operation';
   timestamp?: string;
   /** True for subagent records written into the main transcript (older Claude Code) */
   isSidechain?: boolean;
@@ -1076,6 +1078,13 @@ export interface TranscriptEntry {
   isMeta?: boolean;
   /** Session name set by /rename command */
   customTitle?: string;
+  /** `attachment` records; a message queued while Claude was working is a `queued_command` */
+  attachment?: { type?: string; prompt?: unknown };
+  /** `queue-operation` records: `enqueue` carries the queued message */
+  operation?: string;
+  content?: unknown;
+  /** A tool_result record's outcome in structured form; a string when the tool failed */
+  toolUseResult?: unknown;
   message?: {
     /** Model that produced an assistant record */
     model?: string;
@@ -1128,7 +1137,7 @@ export interface ParsedTranscript {
   lastTodoWriteInput: unknown;
   /** Active agent (Task) tool IDs */
   activeAgentIds: Set<string>;
-  /** Completed agent count */
+  /** Agent calls that returned; a background agent's call returns at launch, not when it ends */
   completedAgentCount: number;
   /** Tasks from TaskCreate/TaskUpdate, keyed by sequential ID */
   tasks: Map<string, { subject: string; status: string }>;
@@ -1218,11 +1227,15 @@ export interface ToolErrorRecord {
 export interface BackgroundTask {
   kind: 'bash' | 'agent' | 'other';
   description?: string;
+  /** Launch, or the last time a finished agent was sent back to work */
   startedAt: number;
   /** `running` until a task-notification arrives, then its `<status>` */
   status: string;
   summary?: string;
   endedAt?: number;
+  /** `agent` only: the Agent call's `subagent_type` and `model` */
+  agentType?: string;
+  agentModel?: string;
 }
 
 /**

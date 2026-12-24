@@ -100,7 +100,7 @@ import * as budgetUtils from '../utils/budget.js';
 import * as transcriptParser from '../utils/transcript-parser.js';
 import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config, UsageLimits } from '../types.js';
 import { PRESET_CHAR_MAP } from '../types.js';
-import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN, NOW, limitAt, stubSubscriptionEnv } from './fixtures.js';
+import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN, NOW, limitAt, stripAnsi, stubSubscriptionEnv } from './fixtures.js';
 import { clearClaudeSettingsCacheForTest } from '../utils/claude-settings.js';
 
 // Mock version module for codex-client
@@ -110,11 +110,6 @@ vi.mock('../version.js', () => ({
 
 function createStdin(overrides: Partial<StdinInput> = {}): StdinInput {
   return { ...MOCK_STDIN, ...overrides };
-}
-
-/** Rendered widget text without ANSI color codes. */
-function stripAnsi(s: string): string {
-  return s.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
 function createContext(

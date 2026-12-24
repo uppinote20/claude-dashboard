@@ -225,10 +225,12 @@ describe('transcript views state', () => {
   });
 
   describe('background tasks', () => {
+    const ASYNC_LAUNCH = { toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a746' } };
+
     it('tracks a background command from launch to notification', async () => {
       const r = await parse([
         assistant(0, [toolUse('b1', 'Bash', { command: 'gh run watch', description: 'Watch CI', run_in_background: true })]),
-        user(1, [toolResult('b1', 'Command running in background with ID: bqk1. Output is being written to: /tmp/x')]),
+        user(1, [toolResult('b1', 'Command running in background with ID: bqk1. Output is being written to: /tmp/x')], { toolUseResult: { backgroundTaskId: 'bqk1' } }),
         user(31, '<task-notification>\n<task-id>bqk1</task-id>\n<status>completed</status>\n<summary>Watch CI completed (exit code 0)</summary>\n</task-notification>'),
       ]);
       expect(r.backgroundTasks.get('bqk1')).toEqual({
@@ -246,7 +248,7 @@ describe('transcript views state', () => {
     it('tracks async agents and lets a later notification overwrite', async () => {
       const r = await parse([
         assistant(0, [toolUse('a1', 'Agent', { description: 'Review diff', subagent_type: 'Explore' })]),
-        user(1, [toolResult('a1', [{ type: 'text', text: 'Async agent launched successfully.\nagentId: a746 (internal ID)' }])]),
+        user(1, [toolResult('a1', [{ type: 'text', text: 'Async agent launched successfully.' }])], ASYNC_LAUNCH),
         user(2, [{ type: 'text', text: '<task-notification><task-id>a746</task-id><status>completed</status></task-notification>' }]),
         user(3, '<task-notification><task-id>a746</task-id><status>failed</status></task-notification>'),
         user(4, '<task-notification><task-id>unknown</task-id><status>completed</status></task-notification>'),
@@ -255,12 +257,50 @@ describe('transcript views state', () => {
       expect(r.backgroundTasks.get('a746')).toMatchObject({ kind: 'agent', description: 'Review diff', status: 'failed' });
     });
 
-    it('ignores a synchronous agent result', async () => {
+    it.each<[string, string, string, unknown]>([
+      ['a finished foreground agent', 'Agent', 'The app launched fine.\nagentId: abc', { status: 'completed', agentId: 'abc' }],
+      ['output that quotes a launch message', 'Bash', 'Command running in background with ID: bx1.', { stdout: '…' }],
+      ['a tool that reports some other task id', 'TaskUpdate', 'Updated task #1', { taskId: '1' }],
+      ['a failed call', 'Bash', 'Exit code 1', 'Error: Exit code 1'],
+      ['a record without a structured outcome', 'Agent', 'done', undefined],
+    ])('starts no job for %s', async (_name, tool, text, toolUseResult) => {
       const r = await parse([
-        assistant(0, [toolUse('a1', 'Agent', { description: 'x' })]),
-        user(1, [toolResult('a1', 'Here is the agentId: abc of nothing')]),
+        assistant(0, [toolUse('x1', tool, { description: 'x' })]),
+        user(1, [toolResult('x1', text)], { toolUseResult }),
       ]);
       expect(r.backgroundTasks.size).toBe(0);
+    });
+
+    it.each<[string, string, object, string]>([
+      ['a command moved to the background when it ran past its timeout', 'Bash', { backgroundTaskId: 'j1' }, 'bash'],
+      ['a monitor', 'Monitor', { taskId: 'j1' }, 'other'],
+    ])('tracks %s', async (_name, tool, toolUseResult, kind) => {
+      const r = await parse([
+        assistant(0, [toolUse('x1', tool, { description: 'Watch' })]),
+        user(1, [toolResult('x1', 'Command did not complete within its 120000ms timeout')], { toolUseResult }),
+      ]);
+      expect(r.backgroundTasks.get('j1')).toMatchObject({ kind, description: 'Watch', status: 'running' });
+    });
+
+    const notice = '<task-notification>\n<task-id>a746</task-id>\n<status>completed</status>\n</task-notification>';
+    const attachment = (body?: object) => ({ type: 'attachment', attachment: body });
+    const queue = (operation: string, content?: string) => ({ type: 'queue-operation', operation, content });
+    it.each<[string, object, string]>([
+      ['a notification entering the queue', queue('enqueue', notice), 'completed'],
+      ['a notification read from the queue', attachment({ type: 'queued_command', prompt: notice }), 'completed'],
+      ['some other queue operation', queue('remove'), 'running'],
+      ['an event notification, which has no status', queue('enqueue', notice.replace(/<status>.*<\/status>/, '<event>line</event>')), 'running'],
+      ['queued text that quotes one', attachment({ type: 'queued_command', prompt: `look: ${notice}` }), 'running'],
+      ['another attachment that carries one', attachment({ type: 'critical_system_reminder', prompt: notice }), 'running'],
+      ['a queued prompt that is not text', attachment({ type: 'queued_command', prompt: [{ type: 'image' }] }), 'running'],
+      ['an attachment record without a body', attachment(), 'running'],
+    ])('after %s', async (_name, record, status) => {
+      const r = await parse([
+        assistant(0, [toolUse('a1', 'Agent', { description: 'Review diff' })]),
+        user(1, [toolResult('a1', 'Async agent launched successfully.')], ASYNC_LAUNCH),
+        { timestamp: ts(9), ...record },
+      ]);
+      expect(r.backgroundTasks.get('a746')).toMatchObject({ status, ...(status === 'completed' && { endedAt: Date.parse(ts(9)) }) });
     });
   });
 

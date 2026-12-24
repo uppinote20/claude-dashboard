@@ -139,3 +139,8 @@ export function stubSlowGit(binDir: string, seconds: number): void {
   chmodSync(join(binDir, 'git'), 0o755);
   vi.stubEnv('PATH', `${binDir}:${process.env.PATH}`);
 }
+
+/** Rendered text without ANSI color codes. */
+export function stripAnsi(s: string): string {
+  return s.replace(/\x1b\[[0-9;]*m/g, '');
+}
