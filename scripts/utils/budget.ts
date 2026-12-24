@@ -8,6 +8,7 @@
  * status line runs multiple times per session.
  * @handbook 3.3-widget-data-sources
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/budget.test.ts
  */
 
 import { readFile, mkdir, writeFile } from 'fs/promises';
@@ -19,11 +20,11 @@ const BUDGET_DIR = join(homedir(), '.cache', 'claude-dashboard');
 const BUDGET_FILE = join(BUDGET_DIR, 'budget.json');
 
 interface BudgetState {
-  /** ISO date string (YYYY-MM-DD) for the current tracking day */
+  /** Local date (YYYY-MM-DD) of the current tracking day */
   date: string;
   /** Total cost accumulated today across all sessions */
   dailyTotal: number;
-  /** Per-session last-seen cost to compute deltas */
+  /** Per-session last-seen cost to compute deltas, the session that spent last at the end */
   sessions: Record<string, number>;
 }
 
@@ -39,14 +40,16 @@ let dirEnsured = false;
 let pendingRecordDaily: Promise<number> | null = null;
 
 /**
- * Get today's date as YYYY-MM-DD
+ * Get today's local date as YYYY-MM-DD
  */
 function getToday(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /**
- * Load budget state from disk, resetting if the date has changed
+ * Load budget state from disk, restarting the daily total if the date has changed
  */
 async function loadBudgetState(): Promise<BudgetState> {
   const today = getToday();
@@ -62,10 +65,16 @@ async function loadBudgetState(): Promise<BudgetState> {
     const state = JSON.parse(content) as BudgetState;
 
     if (
-      state.date !== today ||
       !Number.isFinite(state.dailyTotal) ||
       !state.sessions || typeof state.sessions !== 'object'
     ) {
+      return fresh;
+    }
+
+    if (state.date !== today) {
+      // Keep the last-seen costs, so a session still running adds only what it spends from now on.
+      // Only the 1000 that spent last, to bound the file.
+      fresh.sessions = Object.fromEntries(Object.entries(state.sessions).slice(-1000));
       return fresh;
     }
 
@@ -133,6 +142,8 @@ async function recordCostAndGetDailyImpl(
   if (delta === 0) return state.dailyTotal;
 
   state.dailyTotal += delta;
+  // Re-inserted, so key order is by last spending: a new day keeps the newest sessions
+  delete state.sessions[sessionId];
   state.sessions[sessionId] = sessionCost;
 
   // Save asynchronously (don't block rendering)

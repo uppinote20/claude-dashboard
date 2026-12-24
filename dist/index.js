@@ -4714,7 +4714,9 @@ var budgetCache = null;
 var dirEnsured = false;
 var pendingRecordDaily = null;
 function getToday() {
-  return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const now = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 async function loadBudgetState() {
   const today = getToday();
@@ -4725,7 +4727,11 @@ async function loadBudgetState() {
   try {
     const content = await readFile11(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
-    if (state.date !== today || !Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
+    if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
+      return fresh;
+    }
+    if (state.date !== today) {
+      fresh.sessions = Object.fromEntries(Object.entries(state.sessions).slice(-1e3));
       return fresh;
     }
     budgetCache = state;
@@ -4764,6 +4770,7 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost) {
   const delta = Math.max(0, sessionCost - lastSeen);
   if (delta === 0) return state.dailyTotal;
   state.dailyTotal += delta;
+  delete state.sessions[sessionId];
   state.sessions[sessionId] = sessionCost;
   saveBudgetState(state).catch(() => {
   });
