@@ -290,6 +290,8 @@ export interface Config {
   theme?: ThemeId;
   /** Separator style between widgets. Default: 'pipe' */
   separator?: SeparatorStyle;
+  /** Break a line that is wider than the terminal into more rows. Default: true */
+  wrap?: boolean;
   /**
    * Preset shorthand string for quick widget layout.
    * Each character maps to a widget, '|' separates lines.

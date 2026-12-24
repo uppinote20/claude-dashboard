@@ -13,6 +13,7 @@ import { colorize, getColorForPercent, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
 import { formatTimeRemaining, formatTokens } from '../utils/formatters.js';
 import { DEFAULT_PROGRESS_BAR_CONFIG, renderProgressBar } from '../utils/progress-bar.js';
+import { displayWidth } from '../utils/text-width.js';
 
 // Width-agnostic: the renderer never learns the pane width, so every line stays near 50 columns.
 const RULE_WIDTH = 48;
@@ -120,12 +121,4 @@ async function widgetText(id: WidgetId, ctx: WidgetContext, hideErrors = false):
 // Hangul and other wide characters take two terminal columns, so localized labels pad by width.
 function padDisplay(text: string, width: number): string {
   return text + ' '.repeat(Math.max(1, width - displayWidth(text)));
-}
-
-const WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/;
-
-function displayWidth(text: string): number {
-  let width = 0;
-  for (const ch of text) width += WIDE_CHAR.test(ch) ? 2 : 1;
-  return width;
 }

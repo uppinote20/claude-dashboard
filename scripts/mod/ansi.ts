@@ -54,8 +54,9 @@ function applySgr(style: Style, params: string): Style {
   return next;
 }
 
-const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-const CSI = /\x1b\[([0-9;]*)([A-Za-z])/g;
+/** Escapes that print nothing: OSC (such as OSC8 links) and CSI (such as colors) */
+export const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+export const CSI = /\x1b\[([0-9;]*)([A-Za-z])/g;
 const TRUNCATED_CSI = /\x1b\[[0-9;]*$/;
 // Anything left after the escapes are consumed: a lone ESC, BEL, CR, … would make the engine
 // refuse the whole tree, so it is dropped (a tab becomes a space).
