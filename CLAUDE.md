@@ -37,6 +37,7 @@ claude-dashboard/
 │   ├── views/               # Pane session views (/claude-dashboard-pane <view>)
 │   │   ├── index.ts         # View registry
 │   │   ├── overview.ts      # dashboard tab overview (sections; used when modPane is unset)
+│   │   ├── context-composition.ts # What fills the context: bar + legend in the overview's CONTEXT section
 │   │   ├── shared.ts        # Shared view helpers
 │   │   ├── turns.ts         # turns view (per-prompt tokens/tools)
 │   │   ├── agents.ts        # agents view (subagent status)
