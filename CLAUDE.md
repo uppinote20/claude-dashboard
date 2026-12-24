@@ -142,6 +142,7 @@ claude-dashboard/
 | 위젯 구현 (transcript) | `scripts/widgets/tool-activity.ts` |
 | 위젯 구현 (파생/공유 getData) | `scripts/widgets/context.ts`, `scripts/widgets/session-id.ts` |
 | 위젯 구현 (git + 모듈 캐시) | `scripts/widgets/tag-status.ts` |
+| git이 느릴 때 마지막 답 사용 | `scripts/utils/git.ts` (`lastKnown`, `readHead`) |
 | 버전 무관 statusLine 진입점 | `scripts/statusline-shim.mjs`, `hooks/ensure-statusline.mjs` |
 | API 클라이언트 | `scripts/utils/api-client.ts` |
 | Cross-process file cache | `scripts/utils/file-cache.ts` |
@@ -424,7 +425,7 @@ Before committing:
 
 - **Trigger**: Time-based (once per hour maximum)
 - **Target**: Files older than `CACHE_MAX_AGE_SECONDS` (1 hour)
-- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email) in cache directory
+- **Pattern**: `cache-*.json` (Anthropic), `codex-usage-*.json`, `gemini-usage-*.json`, `antigravity-usage-*.json`, `antigravity-token-*.json`, `zai-usage-*.json`, `transcript-*` (parsed transcript state), `band-*` (mod band markers), `account-*.json` (account widget email), `git-*.json` (last known git answers) in cache directory
 
 ### Request Deduplication
 
