@@ -89,7 +89,7 @@ type WidgetId =
   | 'sessionDuration' | 'sessionId' | 'sessionIdFull' | 'sessionName'
   | 'toolActivity' | 'agentStatus' | 'todoProgress'
   | 'burnRate' | 'tokenSpeed' | 'tokenSpeedLast' | 'depletionTime' | 'pace' | 'cacheHit' | 'promptCache'
-  | 'promptCacheState' | 'promptCacheHit' | 'promptCacheMisses'
+  | 'promptCacheState' | 'promptCacheHit' | 'promptCacheMisses' | 'promptCacheDetail'
   | 'codexUsage' | 'geminiUsage' | 'geminiUsageAll'
   | 'antigravityUsage' | 'antigravityUsageAll' | 'zaiUsage'
   | 'tokenBreakdown' | 'performance' | 'forecast' | 'budget' | 'todayCost'

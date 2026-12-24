@@ -77,7 +77,7 @@ $0.03
 |----------|-------|
 | **Widget ID** | `projectInfo` |
 | **Data Source** | stdin (workspace) + git |
-| **Description** | Shows the current directory name, git branch (clickable OSC8 hyperlink to GitHub when remote is configured), and commits ahead/behind upstream. When CWD differs from the project root, shows the relative subpath. In worktree sessions, shows a worktree indicator. |
+| **Description** | Shows the current directory name, git branch (clickable OSC8 hyperlink to GitHub when remote is configured), and commits ahead/behind upstream. When CWD differs from the project root, shows the relative subpath. Inside a git worktree — a Claude Code worktree session or one made with `git worktree add` — shows a worktree indicator, without the name when it is the same as the directory's. |
 
 **Example output:**
 ```
@@ -86,6 +86,7 @@ $0.03
 📁 my-project (main ↑2↓1)
 📁 my-project (src/components) (main)
 📁 my-project (main) 🌳 wt:feature-branch
+📁 my-feature (my-feature) 🌳 wt
 ```
 
 ### pullRequest
@@ -278,12 +279,12 @@ CLAUDE.md: 2 | AGENTS.md: 1 | rules: 3 | MCPs: 1 | hooks: 0 | +Dirs: 2
 |----------|-------|
 | **Widget ID** | `agentStatus` |
 | **Data Source** | transcript (JSONL) + environment |
-| **Description** | Shows the running subagent (type, task description) and the number of completed subagents. When the subagent's model can be determined — from the Agent tool's per-invocation `model` parameter, or from `CLAUDE_CODE_SUBAGENT_MODEL` for the built-in `general-purpose`/`claude` types (with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, every type except `fork` and `Explore`) — it appears as a suffix, e.g. `Explore(Sonnet)`. No suffix means the subagent inherits the main conversation's model or the model isn't knowable from the transcript. |
+| **Description** | Shows the running subagent (type, task description, time since launch) and how many more are running, or the number of completed subagents when none is. A background agent counts as running until Claude Code reports its end; one that has written nothing for 10 minutes, as after a killed session, is no longer shown. When the subagent's model can be determined — from the Agent tool's per-invocation `model` parameter, or from `CLAUDE_CODE_SUBAGENT_MODEL` for the built-in `general-purpose`/`claude` types (with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, every type except `fork` and `Explore`) — it appears as a suffix, e.g. `Explore(Sonnet)`. No suffix means the subagent inherits the main conversation's model or the model isn't knowable from the transcript. |
 
 **Example output:**
 ```
-🤖 Agent: Explore(Sonnet): Searching codebase +1
-🤖 Agent: general-purpose(Opus): Research auth flow
+🤖 Agent: Explore(Sonnet): Searching codebase 2m05s +1
+🤖 Agent: general-purpose(Opus): Research auth flow 40s
 Agent: 3 done
 ```
 
@@ -383,6 +384,21 @@ Sub-widgets of `promptCache` that render just one of its parts, sharing its data
 | `promptCacheState` | `w` | Warm/cold icon + time left (e.g. `♨️ 4m`, `❄️`) |
 | `promptCacheHit` | `h` | Session hit ratio only (e.g. `91%`) |
 | `promptCacheMisses` | `x` | Miss count only (e.g. `miss 2`) |
+
+### promptCacheDetail
+
+| Property | Value |
+|----------|-------|
+| **Widget ID** | `promptCacheDetail` |
+| **Data Source** | stdin (`prompt_cache`, Claude Code ≥ 2.1.251; the cause needs ≥ 2.1.260) |
+| **Description** | What cache misses cost. `miss N` is the number of tokens this session's misses wrote to the cache again, followed by the likely cause of the last one when Claude Code identified it: tools changed, system prompt changed, model changed, cache expired, server side, and so on. While the cache is cold it also shows how many tokens the next request will re-cache. Hidden when there is neither, and in the mod's pane and band, which receive no token counts. Not in any preset. |
+| **Preset Char** | `d` |
+
+**Example output:**
+```
+miss 45K (tools changed)
+❄️ 120K to re-cache · miss 45K (1h expired)
+```
 
 ### depletionTime
 
@@ -612,7 +628,7 @@ verbose
 |----------|-------|
 | **Widget ID** | `vimMode` |
 | **Data Source** | stdin (vim.mode) |
-| **Description** | Shows the current vim mode (NORMAL or INSERT). Auto-hides when vim mode is not enabled. |
+| **Description** | Shows the current vim mode (NORMAL, INSERT, VISUAL or VISUAL LINE). Auto-hides when vim mode is not enabled. |
 | **Preset Char** | `m` |
 
 **Example output:**

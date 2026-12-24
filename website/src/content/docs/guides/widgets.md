@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-claude-dashboard provides 49 widgets organized by category. Each widget can be individually enabled, disabled, or rearranged in your layout.
+claude-dashboard provides 54 widgets organized by category. Each widget can be individually enabled, disabled, or rearranged in your layout.
 
 ## Core
 
@@ -17,7 +17,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `contextPercentage` | Percentage only (sub-widget of `context`) |
 | `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | `cost` | Session cost in USD |
-| `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath when CWD differs from project root, worktree indicator (🌳) |
+| `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath when CWD differs from project root, worktree indicator (🌳, any linked git worktree) |
 | `pullRequest` | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 
 ## Rate Limits
@@ -46,7 +46,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | Widget | Description |
 |--------|-------------|
 | `toolActivity` | Running/completed tools with target display (e.g., `Read(app.ts)`, `Bash(npm test)`) |
-| `agentStatus` | Subagent progress with resolved model, e.g. `Explore(Opus)` |
+| `agentStatus` | Running subagents (background ones included) with resolved model and time since launch, e.g. `Explore(Opus): Searching codebase 2m05s` |
 | `todoProgress` | Todo completion rate. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 
 ## Analytics
@@ -61,6 +61,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `promptCacheState` | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | Session cache hit ratio only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | Miss count only (sub-widget of `promptCache`) |
+| `promptCacheDetail` | Tokens cache misses wrote again, with the last likely cause (`miss 45K (tools changed)`), and what a cold cache will re-cache next (`❄️ 120K to re-cache`) |
 | `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset [1] |
 | `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 
@@ -92,7 +93,7 @@ claude-dashboard provides 49 widgets organized by category. Each widget can be i
 | `version` | Claude Code version display |
 | `linesChanged` | Lines added/removed count, including untracked files (e.g., `+156 -23`) |
 | `outputStyle` | Current output style (hidden when default) |
-| `vimMode` | Vim mode (NORMAL/INSERT), auto-hides when vim disabled |
+| `vimMode` | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), auto-hides when vim disabled |
 | `apiDuration` | API time as % of total session time |
 
 ## Status

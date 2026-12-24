@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적으로 데이터를 가져오고 렌더링하며, 데이터를 가져올 수 없는 경우 자동으로 숨겨집니다.
+claude-dashboard는 54개의 위젯을 제공합니다. 각 위젯은 독립적으로 데이터를 가져오고 렌더링하며, 데이터를 가져올 수 없는 경우 자동으로 숨겨집니다.
 
 ## Core
 
@@ -17,7 +17,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 컨텍스트 백분율 | `contextPercentage` | 백분율만 (`context`의 서브 위젯) |
 | 컨텍스트 사용량 | `contextUsage` | 토큰 수만 (예: `306K/400K`, `context`의 서브 위젯). 분모는 백분율의 기준 창: Claude Code 2.1.336부터 auto-compact 창, auto-compact가 꺼져 있으면 전체 창 |
 | 비용 | `cost` | 세션 비용 (USD) |
-| 프로젝트 정보 | `projectInfo` | 디렉토리 + git 브랜치 (클릭 가능한 OSC8 링크) + ahead/behind (↑↓), CWD가 프로젝트 루트와 다를 때 하위 경로 표시, worktree 표시기 (🌳) |
+| 프로젝트 정보 | `projectInfo` | 디렉토리 + git 브랜치 (클릭 가능한 OSC8 링크) + ahead/behind (↑↓), CWD가 프로젝트 루트와 다를 때 하위 경로 표시, worktree 표시기 (🌳, `git worktree`로 만든 것 포함) |
 | PR | `pullRequest` | 현재 브랜치의 열린 PR(GitLab은 MR)을 클릭 가능한 링크와 리뷰 상태로 표시: `PR #1234 ✓` 승인 / `✗` 변경 요청 / `○` 대기 / `초안`. `pr` 필드 사용, Claude Code ≥ 2.1.145. 열린 PR이 없거나 mod의 pane·band에서는 숨김. 프리셋에 없으며 `o`로 추가 |
 
 ## Rate Limits
@@ -46,7 +46,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 위젯 | ID | 설명 |
 |------|-----|------|
 | 도구 활동 | `toolActivity` | 실행 중/완료된 도구 및 대상 표시 (예: `Read(app.ts)`, `Bash(npm test)`) |
-| 에이전트 상태 | `agentStatus` | 서브에이전트 진행 상황 + 확인 가능한 경우 모델 표시 (예: `Explore(Opus)`) |
+| 에이전트 상태 | `agentStatus` | 실행 중인 서브에이전트(백그라운드 포함), 확인 가능한 경우 모델, 시작 후 지난 시간 (예: `Explore(Opus): Searching codebase 2m05s`) |
 | TODO 진행률 | `todoProgress` | TODO 완료율. 최신 모델은 할 일 도구가 기본으로 꺼져 있어(Claude Code ≥ 2.1.233) `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` 없이는 숨김 |
 
 ## Analytics
@@ -61,6 +61,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 프롬프트 캐시 상태 | `promptCacheState` | warm/cold 아이콘 + 남은 시간만 (`promptCache`의 서브 위젯) |
 | 프롬프트 캐시 히트율 | `promptCacheHit` | 세션 캐시 히트율만 (`promptCache`의 서브 위젯) |
 | 프롬프트 캐시 미스 | `promptCacheMisses` | 미스 횟수만 (`promptCache`의 서브 위젯) |
+| 프롬프트 캐시 상세 | `promptCacheDetail` | 캐시 미스로 다시 쓴 토큰 수와 마지막 원인 (`miss 45K (도구 변경)`), 캐시가 식었을 때 다음 요청이 다시 캐시할 토큰 수 (`❄️ 120K 재캐시 예정`) |
 | 고갈 시간 | `depletionTime` | 지금 속도로 5시간/7일 한도 중 먼저 소진되는 시점까지 남은 시간. 리셋보다 먼저 소진될 때만 표시 [1] |
 | 소진 페이스 | `pace` | 5시간/7일 한도를 고르게 쓸 때보다 앞서거나(⇡) 뒤처진(⇣) 정도 (예: `페이스: 5시간 ⇡40% 7일 ⇣8%`). 사용률에서 창의 경과 비율을 뺀 값(포인트). 프리셋에 없으며 `r`로 추가 |
 
@@ -92,7 +93,7 @@ claude-dashboard는 49개의 위젯을 제공합니다. 각 위젯은 독립적�
 | 버전 | `version` | Claude Code 버전 표시 |
 | 변경 줄 수 | `linesChanged` | 추가/삭제된 줄 수, untracked 파일 포함 (예: `+156 -23`) |
 | 출력 스타일 | `outputStyle` | 현재 출력 스타일 (기본값일 때 숨김) |
-| Vim 모드 | `vimMode` | Vim 모드 (NORMAL/INSERT), vim 비활성화 시 숨김 |
+| Vim 모드 | `vimMode` | Vim 모드 (NORMAL/INSERT/VISUAL/VISUAL LINE), vim 비활성화 시 숨김 |
 | API 비율 | `apiDuration` | 세션 시간 중 API 대기 비율 |
 
 ## Status

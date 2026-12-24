@@ -51,14 +51,14 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `rateLimit7dSonnet` | 7-day Sonnet limit (Max) — deprecated ~2026-06, merged into the unified weekly bucket at Sonnet 5 launch; stays hidden while the API returns null |
 | `rateLimit7dFable` | 7-day Fable limit (Max/Ultra) |
 | `spendLimit` | Spend limit behind a Claude apps gateway: percent, dollars once reported, reset countdown (from `rate_limits.spend_limit`, Claude Code ≥ 2.1.251); hidden otherwise |
-| `projectInfo` | Directory name + git branch + ahead/behind (↑↓), subpath from project_dir, worktree indicator |
+| `projectInfo` | Directory name + git branch + ahead/behind (↑↓), subpath from project_dir, worktree indicator (any linked git worktree) |
 | `pullRequest` | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | `configCounts` | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs counts |
 | `sessionId` | Session ID (short 8 chars) |
 | `sessionIdFull` | Session ID (full UUID) |
 | `sessionDuration` | Session duration |
 | `toolActivity` | Running/completed tools with targets (e.g., `Read(app.ts)`) |
-| `agentStatus` | Subagent progress |
+| `agentStatus` | Running subagents (background ones included) with model and time since launch |
 | `todoProgress` | Todo completion rate. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 | `burnRate` | Token consumption per minute, session average (input + cache write + output) |
 | `cacheHit` | Cache hit rate percentage (last request) |
@@ -66,6 +66,7 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `promptCacheState` | Warm/cold icon + time left only (sub-widget of `promptCache`) |
 | `promptCacheHit` | Session cache hit ratio only (sub-widget of `promptCache`) |
 | `promptCacheMisses` | Miss count only (sub-widget of `promptCache`) |
+| `promptCacheDetail` | Tokens cache misses wrote again with the last cause (`miss 45K (tools changed)`), and what a cold cache will re-cache next. Not in any preset |
 | `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset |
 | `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | `codexUsage` | OpenAI Codex CLI usage (auto-hide if not installed) |
@@ -85,7 +86,7 @@ Configure the claude-dashboard status line plugin with widget system support.
 | `linesChanged` | Uncommitted lines added/removed, including untracked files (+N -N) |
 | `outputStyle` | Current output style (hidden when "default") |
 | `version` | Claude Code version display |
-| `vimMode` | Vim mode (NORMAL/INSERT), auto-hides when vim disabled |
+| `vimMode` | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), auto-hides when vim disabled |
 | `apiDuration` | API time as % of total session time |
 | `peakHours` | Peak hours indicator with countdown (weekdays 5-11 AM PT) |
 | `tagStatus` | Commits ahead of matched git tags (uses `tagPatterns` config, default `["v*"]`) |
@@ -141,7 +142,7 @@ Single AskUserQuestion call with `multiSelect: true`, max 4 options. Ask: "Line 
 1. **Model & Context** — `model`, `context`, `contextBar`, `contextPercentage`, `contextUsage`
 2. **Cost & Limits** — `cost`, `rateLimit5h`, `rateLimit7d`, `rateLimit7dSonnet`, `rateLimit7dFable`, `spendLimit`, `budget`, `forecast`, `todayCost`
 3. **Project, Session & Activity** — `projectInfo`, `pullRequest`, `sessionId`, `sessionIdFull`, `sessionDuration`, `sessionName`, `configCounts`, `toolActivity`, `agentStatus`, `agentMode`, `account`, `todoProgress`, `outputStyle`, `vimMode`, `linesChanged`, `version`, `lastPrompt`, `slashCommand`
-4. **Performance, Tokens & Other CLIs** — `burnRate`, `tokenSpeed`, `tokenSpeedLast`, `cacheHit`, `promptCache`, `promptCacheState`, `promptCacheHit`, `promptCacheMisses`, `performance`, `tokenBreakdown`, `depletionTime`, `pace`, `apiDuration`, `peakHours`, `tagStatus`, `codexUsage`, `geminiUsage`, `geminiUsageAll`, `antigravityUsage`, `antigravityUsageAll`, `zaiUsage`
+4. **Performance, Tokens & Other CLIs** — `burnRate`, `tokenSpeed`, `tokenSpeedLast`, `cacheHit`, `promptCache`, `promptCacheState`, `promptCacheHit`, `promptCacheMisses`, `promptCacheDetail`, `performance`, `tokenBreakdown`, `depletionTime`, `pace`, `apiDuration`, `peakHours`, `tagStatus`, `codexUsage`, `geminiUsage`, `geminiUsageAll`, `antigravityUsage`, `antigravityUsageAll`, `zaiUsage`
 
 **Step B — Pick widgets from each selected category:**
 For every category the user selected in Step A, send one AskUserQuestion call with `multiSelect: true` listing the widgets in that category. AskUserQuestion allows max 4 options per call, so if a category has more than 4 widgets, split into multiple consecutive calls (e.g. "Cost & Limits (1/2)", "Cost & Limits (2/2)") — the user can pick zero or more widgets from each page.
@@ -215,7 +216,7 @@ Write `~/.claude/claude-dashboard.local.json`. **If the file already exists, rea
 }
 ```
 
-Preset characters: `M`=model, `C`=context, `b`=contextBar, `%`=contextPercentage, `#`=contextUsage, `$`=cost, `R`=rateLimit5h, `7`=rateLimit7d, `S`=7dSonnet, `f`=7dFable, `s`=spendLimit, `P`=projectInfo, `o`=pullRequest, `I`=sessionId, `D`=sessionDuration, `T`=toolActivity, `A`=agentStatus, `g`=agentMode, `O`=todoProgress, `B`=burnRate, `E`=depletionTime, `r`=pace, `H`=cacheHit, `c`=promptCache, `w`=promptCacheState, `h`=promptCacheHit, `x`=promptCacheMisses, `X`=codexUsage, `G`=geminiUsage, `^`=antigravityUsage, `Z`=zaiUsage, `K`=configCounts, `N`=tokenBreakdown, `F`=performance, `W`=forecast, `U`=budget, `L`=linesChanged, `Y`=outputStyle, `V`=version, `Q`=tokenSpeed, `q`=tokenSpeedLast, `J`=sessionName, `@`=todayCost, `?`=lastPrompt, `/`=slashCommand, `m`=vimMode, `a`=apiDuration, `p`=peakHours, `t`=tagStatus, `u`=account. Use `|` to separate lines.
+Preset characters: `M`=model, `C`=context, `b`=contextBar, `%`=contextPercentage, `#`=contextUsage, `$`=cost, `R`=rateLimit5h, `7`=rateLimit7d, `S`=7dSonnet, `f`=7dFable, `s`=spendLimit, `P`=projectInfo, `o`=pullRequest, `I`=sessionId, `D`=sessionDuration, `T`=toolActivity, `A`=agentStatus, `g`=agentMode, `O`=todoProgress, `B`=burnRate, `E`=depletionTime, `r`=pace, `H`=cacheHit, `c`=promptCache, `w`=promptCacheState, `h`=promptCacheHit, `x`=promptCacheMisses, `d`=promptCacheDetail, `X`=codexUsage, `G`=geminiUsage, `^`=antigravityUsage, `Z`=zaiUsage, `K`=configCounts, `N`=tokenBreakdown, `F`=performance, `W`=forecast, `U`=budget, `L`=linesChanged, `Y`=outputStyle, `V`=version, `Q`=tokenSpeed, `q`=tokenSpeedLast, `J`=sessionName, `@`=todayCost, `?`=lastPrompt, `/`=slashCommand, `m`=vimMode, `a`=apiDuration, `p`=peakHours, `t`=tagStatus, `u`=account. Use `|` to separate lines.
 
 **For custom mode:**
 ```json

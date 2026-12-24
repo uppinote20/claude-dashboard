@@ -70,7 +70,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `contextPercentage` | Percentage only (sub-widget of `context`) |
 | | `contextUsage` | Token count only, e.g. `306K/400K` (sub-widget of `context`). The denominator is the window the percentage counts against: the auto-compact window since Claude Code 2.1.336, the full window when auto-compact is off |
 | | `cost` | Session cost in USD |
-| | `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath from project_dir, worktree indicator (🌳) |
+| | `projectInfo` | Directory + git branch (clickable OSC8 link) + ahead/behind (↑↓), subpath from project_dir, worktree indicator (🌳, any linked git worktree) |
 | | `pullRequest` | Open PR of the current branch (GitLab: MR) as a clickable link with its review state: `PR #1234 ✓` approved / `✗` changes requested / `○` pending / `draft`. From `pr`, Claude Code ≥ 2.1.145; hidden without an open PR and in the mod pane/band. Not in any preset; opt in with `o` |
 | **Rate Limits** | `rateLimit5h` | 5-hour rate limit with reset countdown; hidden on verified Ultra accounts, which have no 5h limit; also hidden for API key, Bedrock/Vertex/Foundry and gateway sessions |
 | | `rateLimit7d` | 7-day rate limit (Pro, Max and Ultra) |
@@ -84,7 +84,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `lastPrompt` | Last user prompt with timestamp |
 | | `configCounts` | CLAUDE.md, AGENTS.md, rules, MCPs, hooks, +Dirs |
 | **Activity** | `toolActivity` | Running/completed tools with targets (e.g., `Read(app.ts)`) |
-| | `agentStatus` | Subagent progress with resolved model, e.g. `Explore(Opus)` (from the Agent tool's `model` param or `CLAUDE_CODE_SUBAGENT_MODEL`) |
+| | `agentStatus` | Running subagents, background ones included, with resolved model and time since launch, e.g. `Explore(Opus): Searching codebase 2m05s` (model from the Agent tool's `model` param or `CLAUDE_CODE_SUBAGENT_MODEL`) |
 | | `todoProgress` | Todo completion rate. Newer models have no todo tools by default (Claude Code ≥ 2.1.233), so it stays hidden unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` |
 | **Analytics** | `burnRate` | Token consumption per minute, session average (input + cache write + output) |
 | | `cacheHit` | Cache hit rate percentage (last request) |
@@ -92,6 +92,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `promptCacheState` | Warm/cold icon + time left only, e.g. `♨️ 4m` (sub-widget of `promptCache`) |
 | | `promptCacheHit` | Session cache hit ratio only, e.g. `91%` (sub-widget of `promptCache`) |
 | | `promptCacheMisses` | Miss count only, e.g. `miss 2`; hidden at 0 (sub-widget of `promptCache`) |
+| | `promptCacheDetail` | Tokens this session's cache misses wrote again, with the last one's likely cause, e.g. `miss 45K (tools changed)`; once the cache is cold, also what the next request will re-cache: `❄️ 120K to re-cache`. Hidden with nothing to report. Not in any preset; opt in with `d` |
 | | `depletionTime` | When the 5h or 7d limit runs out at the current pace, whichever comes first. Shown only while that is before the reset¹ |
 | | `pace` | How far the 5h/7d limits run ahead of (⇡) or behind (⇣) an even spend, e.g. `Pace: 5h ⇡40% 7d ⇣8%`: used % minus the elapsed % of the window, in points. Not in any preset; opt in with `r` |
 | **Multi-CLI** | `codexUsage` | OpenAI Codex CLI usage (auto-hide if not installed)² |
@@ -115,7 +116,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | **Info** | `linesChanged` | Uncommitted lines added/removed, including untracked files (+N -N) |
 | | `outputStyle` | Current output style (hidden when "default") |
 | | `version` | Claude Code version display |
-| | `vimMode` | Vim mode (NORMAL/INSERT), auto-hides when vim disabled |
+| | `vimMode` | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), auto-hides when vim disabled |
 | | `apiDuration` | API time as % of total session time |
 
 > ¹ Average rate over the limit window so far, so usage from other sessions counts. Hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
