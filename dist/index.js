@@ -4639,7 +4639,9 @@ var budgetCache = null;
 var dirEnsured = false;
 var pendingRecordDaily = null;
 function getToday() {
-  return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const now = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 async function loadBudgetState() {
   const today = getToday();

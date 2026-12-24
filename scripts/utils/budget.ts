@@ -19,7 +19,7 @@ const BUDGET_DIR = join(homedir(), '.cache', 'claude-dashboard');
 const BUDGET_FILE = join(BUDGET_DIR, 'budget.json');
 
 interface BudgetState {
-  /** ISO date string (YYYY-MM-DD) for the current tracking day */
+  /** Local date (YYYY-MM-DD) of the current tracking day */
   date: string;
   /** Total cost accumulated today across all sessions */
   dailyTotal: number;
@@ -39,10 +39,12 @@ let dirEnsured = false;
 let pendingRecordDaily: Promise<number> | null = null;
 
 /**
- * Get today's date as YYYY-MM-DD
+ * Get today's local date as YYYY-MM-DD
  */
 function getToday(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /**
