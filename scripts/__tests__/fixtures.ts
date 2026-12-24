@@ -83,6 +83,16 @@ export const MOCK_TRANSLATIONS: Translations = {
     session: 'SESSION',
     usageUnavailable: 'Usage data unavailable',
   },
+  contextParts: {
+    messages: 'Messages',
+    prompt: 'Prompt',
+    tools: 'Tools',
+    mcp: 'MCP',
+    memory: 'Memory',
+    skills: 'Skills',
+    agents: 'Agents',
+    other: 'Other',
+  },
 };
 
 export const MOCK_CONFIG: Config = {

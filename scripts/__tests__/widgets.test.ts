@@ -413,6 +413,20 @@ describe('widgets', () => {
       expect(contextWidget.name).toBe('Context');
     });
 
+    it('should work out the percentage of the given window when there is none (mod pane)', async () => {
+      // With 6% of 450K it would have to guess the window, and 400K comes closer.
+      const ctx = createContext({
+        context_window: {
+          total_input_tokens: 25000,
+          total_output_tokens: 0,
+          context_window_size: 450000,
+          used_percentage: null,
+          current_usage: null,
+        },
+      });
+      expect(await contextWidget.getData(ctx)).toMatchObject({ percentage: 6, contextSize: 450000, inputTokens: 25000 });
+    });
+
     it('should return default values when usage is missing', async () => {
       const ctx = createContext({
         context_window: {

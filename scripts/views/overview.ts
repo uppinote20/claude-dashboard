@@ -1,8 +1,8 @@
 /**
  * Overview: the pane's dashboard tab as titled sections (usage, context, cost, session) instead
  * of statusLine widget lines. Drawn when `modPane` yields no widgets (isPaneOverview). Reuses
- * each widget's getData()/render(), so it adds layout only; a disabled, empty or failing
- * widget drops its row, and a section with no rows drops its title.
+ * each widget's getData()/render(); only what fills the context is drawn from stdin directly
+ * (context-composition.ts). A disabled, empty or failing widget drops its row, and a section with no rows drops its title.
  * @handbook 9.6-pane-overview
  * @tested scripts/__tests__/pane-overview.test.ts
  */
@@ -14,6 +14,7 @@ import { ICON } from '../utils/emoji.js';
 import { formatTimeRemaining, formatTokens } from '../utils/formatters.js';
 import { DEFAULT_PROGRESS_BAR_CONFIG, renderProgressBar } from '../utils/progress-bar.js';
 import { displayWidth } from '../utils/text-width.js';
+import { compositionRows } from './context-composition.js';
 
 // Width-agnostic: the renderer never learns the pane width, so every line stays near 50 columns.
 const RULE_WIDTH = 48;
@@ -80,6 +81,7 @@ async function contextRows(ctx: WidgetContext): Promise<string[]> {
     // Input tokens fill the window; output counts toward the next turn (same as the context widget).
     const usage = `${formatTokens(context.inputTokens)} / ${formatTokens(context.contextSize)}`;
     rows.push(`  ${gauge(context.percentage)}  ${colorize(usage, getTheme().secondary)}`);
+    rows.push(...compositionRows(ctx, RULE_WIDTH - 2).map((row) => `  ${row}`));
   }
   if (breakdown) rows.push(`  ${breakdown}`);
   return rows;

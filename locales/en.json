@@ -118,5 +118,15 @@
     "cost": "COST",
     "session": "SESSION",
     "usageUnavailable": "Usage data unavailable"
+  },
+  "contextParts": {
+    "messages": "Messages",
+    "prompt": "Prompt",
+    "tools": "Tools",
+    "mcp": "MCP",
+    "memory": "Memory",
+    "skills": "Skills",
+    "agents": "Agents",
+    "other": "Other"
   }
 }

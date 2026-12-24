@@ -80,7 +80,7 @@ async function getContextData(ctx: WidgetContext): Promise<ContextData | null> {
     : windowSize;
   const percentage = typeof officialPercent === 'number'
     ? Math.round(officialPercent)
-    : usage ? calculatePercent(inputTokens, contextSize) : 0;
+    : calculatePercent(inputTokens, contextSize);
 
   return {
     inputTokens,

@@ -2248,6 +2248,16 @@ var en_default = {
     cost: "COST",
     session: "SESSION",
     usageUnavailable: "Usage data unavailable"
+  },
+  contextParts: {
+    messages: "Messages",
+    prompt: "Prompt",
+    tools: "Tools",
+    mcp: "MCP",
+    memory: "Memory",
+    skills: "Skills",
+    agents: "Agents",
+    other: "Other"
   }
 };
 
@@ -2372,6 +2382,16 @@ var ko_default = {
     cost: "\uBE44\uC6A9",
     session: "\uC138\uC158",
     usageUnavailable: "\uC0AC\uC6A9\uB7C9 \uC815\uBCF4\uB97C \uAC00\uC838\uC62C \uC218 \uC5C6\uC74C"
+  },
+  contextParts: {
+    messages: "\uB300\uD654",
+    prompt: "\uD504\uB86C\uD504\uD2B8",
+    tools: "\uB3C4\uAD6C",
+    mcp: "MCP",
+    memory: "\uBA54\uBAA8\uB9AC",
+    skills: "\uC2A4\uD0AC",
+    agents: "\uC5D0\uC774\uC804\uD2B8",
+    other: "\uAE30\uD0C0"
   }
 };
 
