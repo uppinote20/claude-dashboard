@@ -125,7 +125,8 @@ var CLEANABLE_PREFIXES = [
   "zai-usage-",
   "transcript-",
   "band-",
-  "account-"
+  "account-",
+  "git-"
 ];
 var lastCleanupTime = 0;
 function fileCachePath(name) {

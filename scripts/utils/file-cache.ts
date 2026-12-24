@@ -55,6 +55,7 @@ const CLEANABLE_PREFIXES = [
   'transcript-',
   'band-',
   'account-',
+  'git-',
 ];
 
 let lastCleanupTime = 0;

@@ -2,15 +2,17 @@
  * Tag status widget - commits ahead of each matched git tag.
  * @handbook 3.3-widget-data-sources
  * @handbook 3.7-widget-module-cache
+ * @handbook 3.8-git-last-known
  * @handbook 8.4-test-cache-reset
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/git-widgets-slow.test.ts
  */
 
 import type { Widget } from './base.js';
 import type { WidgetContext, TagStatusData } from '../types.js';
 import { colorize, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
-import { execGit } from '../utils/git.js';
+import { execGit, lastKnown } from '../utils/git.js';
 
 const TAG_CACHE_TTL_MS = 30_000;
 
@@ -21,11 +23,11 @@ let tagCache: {
   timestamp: number;
 } | null = null;
 
-async function resolveTag(
+function resolveTag(
   pattern: string,
   cwd: string,
 ): Promise<{ name: string; count: number } | null> {
-  try {
+  return lastKnown(`tag ${pattern}`, cwd, async () => {
     const described = (
       await execGit(
         ['describe', '--tags', '--abbrev=0', '--match', pattern, 'HEAD'],
@@ -39,9 +41,7 @@ async function resolveTag(
     ).trim();
     const count = parseInt(countStr, 10);
     return { name: described, count: Number.isFinite(count) ? count : 0 };
-  } catch {
-    return null;
-  }
+  });
 }
 
 export const tagStatusWidget: Widget<TagStatusData> = {

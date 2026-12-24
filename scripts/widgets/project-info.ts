@@ -2,8 +2,10 @@
  * Project info widget - displays directory name, git branch, and ahead/behind status
  * @handbook 3.3-widget-data-sources
  * @handbook 3.7-widget-module-cache
+ * @handbook 3.8-git-last-known
  * @handbook 8.4-test-cache-reset
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/git-widgets-slow.test.ts
  */
 
 import { basename, relative } from 'path';
@@ -12,7 +14,7 @@ import type { WidgetContext, ProjectInfoData } from '../types.js';
 import { colorize, getTheme } from '../utils/colors.js';
 import { ICON } from '../utils/emoji.js';
 import { osc8Link } from '../utils/formatters.js';
-import { execGit } from '../utils/git.js';
+import { branchFromHead, execGit, lastKnown, readHead } from '../utils/git.js';
 
 /**
  * TTL-based cache for git data (5 seconds).
@@ -27,9 +29,13 @@ let gitCache: {
 } | null = null;
 
 /**
- * Get current git branch with timeout
+ * Get current git branch
  */
 async function getGitBranch(cwd: string): Promise<string | undefined> {
+  const branch = branchFromHead(await readHead(cwd));
+  if (branch) return branch;
+
+  // Only git can tell: a bare repository, reftable refs, or no repository at all
   try {
     const result = await execGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd, 500);
     return result.trim() || undefined;
@@ -42,44 +48,39 @@ async function getGitBranch(cwd: string): Promise<string | undefined> {
  * Check if git working directory has uncommitted changes
  */
 async function isGitDirty(cwd: string): Promise<boolean> {
-  try {
+  const dirty = await lastKnown('dirty', cwd, async () => {
     const result = await execGit(['status', '--porcelain'], cwd, 1000);
     return result.trim().length > 0;
-  } catch {
-    return false;
-  }
+  });
+  return dirty ?? false;
 }
 
 /**
  * Get ahead/behind counts relative to upstream
  * Returns { ahead, behind } or null if no upstream
  */
-async function getAheadBehind(cwd: string): Promise<{ ahead: number; behind: number } | null> {
-  try {
+function getAheadBehind(cwd: string): Promise<{ ahead: number; behind: number } | null> {
+  return lastKnown('ahead-behind', cwd, async () => {
     const result = await execGit(['rev-list', '--left-right', '--count', '@{u}...HEAD'], cwd, 500);
     const parts = result.trim().split(/\s+/);
-    if (parts.length === 2) {
-      return {
-        behind: parseInt(parts[0], 10) || 0,
-        ahead: parseInt(parts[1], 10) || 0,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+    if (parts.length !== 2) return null;
+    return {
+      behind: parseInt(parts[0], 10) || 0,
+      ahead: parseInt(parts[1], 10) || 0,
+    };
+  });
 }
 
 /**
  * Get git remote origin URL
  */
 async function getGitRemoteUrl(cwd: string): Promise<string | undefined> {
-  try {
+  // Normalized inside: the raw URL may carry a token, which must not reach the cache file
+  const url = await lastKnown('remote-url', cwd, async () => {
     const result = await execGit(['remote', 'get-url', 'origin'], cwd, 500);
-    return normalizeGitUrl(result.trim()) || undefined;
-  } catch {
-    return undefined;
-  }
+    return normalizeGitUrl(result.trim());
+  });
+  return url ?? undefined;
 }
 
 /**
