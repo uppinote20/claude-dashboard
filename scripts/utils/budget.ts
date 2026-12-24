@@ -48,7 +48,7 @@ function getToday(): string {
 }
 
 /**
- * Load budget state from disk, resetting if the date has changed
+ * Load budget state from disk, restarting the daily total if the date has changed
  */
 async function loadBudgetState(): Promise<BudgetState> {
   const today = getToday();
@@ -64,10 +64,16 @@ async function loadBudgetState(): Promise<BudgetState> {
     const state = JSON.parse(content) as BudgetState;
 
     if (
-      state.date !== today ||
       !Number.isFinite(state.dailyTotal) ||
       !state.sessions || typeof state.sessions !== 'object'
     ) {
+      return fresh;
+    }
+
+    if (state.date !== today) {
+      // Keep the last-seen costs, so a session still running adds only what it spends from now on.
+      // Only the newest 1000 sessions, to bound the file.
+      fresh.sessions = Object.fromEntries(Object.entries(state.sessions).slice(-1000));
       return fresh;
     }
 

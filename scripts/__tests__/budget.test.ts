@@ -42,4 +42,27 @@ describe('daily cost', () => {
     expect(await render(`2026-12-23T23:30:00${offset}`, 'b', 2)).toBe(3);
     expect(await render(`2026-12-24T00:30:00${offset}`, 'c', 4)).toBe(4);
   });
+
+  it('adds only the new spending of a session that runs past midnight', async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+
+    expect(await render('2026-12-23T22:00:00+09:00', 'a', 3)).toBe(3);
+    expect(await render('2026-12-24T08:30:00+09:00', 'a', 3)).toBe(0);
+    expect(await render('2026-12-24T09:01:00+09:00', 'a', 3.5)).toBe(0.5);
+    expect(await render('2026-12-25T09:00:00+09:00', 'b', 1)).toBe(1);
+    expect(await render('2026-12-25T09:05:00+09:00', 'a', 4)).toBe(1.5);
+  });
+
+  it('keeps the newest 1000 sessions over a day change', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const sessions = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`s${i}`, 1]));
+    file = JSON.stringify({ date: '2026-12-23', dailyTotal: 1001, sessions });
+
+    await render('2026-12-24T12:00:00Z', 's1000', 2);
+
+    const saved = JSON.parse(file);
+    expect(saved.dailyTotal).toBe(1);
+    expect(Object.keys(saved.sessions)).toHaveLength(1000);
+    expect(saved.sessions).not.toHaveProperty('s0');
+  });
 });

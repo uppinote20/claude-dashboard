@@ -4652,7 +4652,11 @@ async function loadBudgetState() {
   try {
     const content = await readFile10(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
-    if (state.date !== today || !Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
+    if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
+      return fresh;
+    }
+    if (state.date !== today) {
+      fresh.sessions = Object.fromEntries(Object.entries(state.sessions).slice(-1e3));
       return fresh;
     }
     budgetCache = state;
