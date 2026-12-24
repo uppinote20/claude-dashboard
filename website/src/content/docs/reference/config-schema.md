@@ -18,6 +18,7 @@ The configuration file is located at `~/.claude/claude-dashboard.local.json`. Th
 | `disabledWidgets` | `WidgetId[]` | `[]` | Widget IDs to hide from any display mode. Empty lines after filtering are automatically removed. |
 | `theme` | `ThemeId` | `"default"` | Color theme for the status line. |
 | `separator` | `SeparatorStyle` | `"pipe"` | Character used between widgets on the same line. |
+| `wrap` | `boolean` | `true` | Continue a line that is wider than the terminal on the next row instead of letting Claude Code cut it off with `…`. See [Narrow terminals](/guides/display-modes/#narrow-terminals). |
 | `preset` | `string` | -- | Preset shorthand string for quick layout. When set, overrides `displayMode` with `"custom"` and generates `lines` from the string. |
 | `dailyBudget` | `number` | -- | Daily budget limit in USD. Enables the `budget` widget. |
 | `tagPatterns` | `string[]` | `["v*"]` | Glob patterns for the `tagStatus` widget. Each pattern resolves to at most one tag (the most recent reachable from HEAD). Widget hides when no pattern matches a tag. |

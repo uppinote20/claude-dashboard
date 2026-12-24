@@ -190,6 +190,8 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 
 **分隔符：** `pipe`（│, 默认）/ `space` / `dot`（·）/ `arrow`（›）
 
+**窄终端：** 比终端更宽的行会在小部件之间换到下一行，而不是被 `…` 截断。窗口较矮时，只增加 Claude Code 能显示的行数。需要会传递终端尺寸的 Claude Code 版本；设置 `"wrap": false` 可保持每行只占一行。
+
 **预设快捷方式：** 使用单个字符快速布局 —— `"preset": "MC$R|BDO"`（M=model, C=context, $=cost, R=rateLimit5h, 等）
 
 **预算跟踪：** 设置 `"dailyBudget": 15` 以跟踪每日支出。达到 80% 时显示 ⚠️，达到 95% 时显示 🚨。

@@ -79,6 +79,19 @@ This creates a 2-line layout:
 
 See the [Configuration](/guides/configuration/) guide for full details on custom mode.
 
+## Narrow Terminals
+
+A line that is wider than the terminal continues on the next row. It breaks between widgets, never inside one:
+
+```
+◆ Opus 5.6(M) │ ████░░░░░░ │ 42% │ 420K/1.0M │ $12.34 │ 5h: 62% (1h59m)
+7d: 35% (2d23h)
+```
+
+Claude Code shows only a limited number of status line rows, fewer in a short window. Every line of your layout keeps at least one row; rows left over go to the lines that need more, from the top. A line that gets none is cut off with `…`, as before.
+
+This needs a Claude Code version that passes the terminal size to the status line. To keep exactly one row per line, set `"wrap": false` in the config.
+
 ## Multi-Provider Support
 
 Rate limit widgets and provider-specific widgets are mutually exclusive based on provider detection:

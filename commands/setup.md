@@ -253,7 +253,7 @@ Preset characters: `M`=model, `C`=context, `b`=contextBar, `%`=contextPercentage
 
 **Mod keys**: `"modPane"` (layout of the `/claude-dashboard-pane` pane: display mode name, preset string, or custom widget lines like `[["model","context"],["sessionIdFull"]]`; unset = sectioned overview of usage, context, cost and session. Do not write it unless the user asks for a widget-line pane) and `"modBandDefault"` (`true` turns the band on at session start) are set from Turn 4. `"modBand"` (layout of the `/claude-dashboard-band` band, same format, default = status line layout) is not asked — write it only if the user requests a band layout different from the status line.
 
-**Note**: Omit `"disabledWidgets"` field entirely if user chose not to hide any widgets. Omit `"dailyBudget"` if not using budget tracking. Omit `"tagPatterns"` to use the default `["v*"]`. Omit `"separator"` if using default pipe style.
+**Note**: Omit `"disabledWidgets"` field entirely if user chose not to hide any widgets. Omit `"dailyBudget"` if not using budget tracking. Omit `"tagPatterns"` to use the default `["v*"]`. Omit `"separator"` if using default pipe style. Omit `"wrap"` (lines wider than the terminal continue on the next row); write `"wrap": false` only when the user wants one row per line.
 
 ### 3. Update settings.json
 

@@ -192,6 +192,8 @@ Or use preset shorthand for quick configuration:
 
 **Separators:** `pipe` (│, default) / `space` / `dot` (·) / `arrow` (›)
 
+**Narrow terminals:** A line wider than the terminal continues on the next row, between widgets, instead of being cut off with `…`. In a short window only as many rows are added as Claude Code shows. Needs a Claude Code version that passes the terminal size; set `"wrap": false` to keep one row per line.
+
 **Preset Shortcuts:** Quick layout with single characters — `"preset": "MC$R|BDO"` (M=model, C=context, $=cost, R=rateLimit5h, etc.)
 
 **Budget Tracking:** Set `"dailyBudget": 15` to track daily spending. Shows ⚠️ at 80% and 🚨 at 95%.
