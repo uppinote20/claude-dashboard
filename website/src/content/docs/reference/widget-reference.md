@@ -570,7 +570,7 @@ $14/$15 !!
 |----------|-------|
 | **Widget ID** | `todayCost` |
 | **Data Source** | stdin (cost) + file (daily cost tracking) |
-| **Description** | Shows the total spending across all sessions today. Aggregates costs from the current session and any previous sessions on the same calendar day. |
+| **Description** | Shows the total spending across all sessions today. Aggregates costs from the current session and any previous sessions on the same calendar day. A resumed or forked session adds only what it spends from then on. |
 
 **Example output:**
 ```

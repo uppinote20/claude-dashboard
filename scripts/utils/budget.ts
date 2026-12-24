@@ -5,7 +5,8 @@
  * Strategy: Each status line invocation reports the current session's total cost.
  * We store per-session "last seen cost" to compute the delta (new spending since last check),
  * then add that delta to the daily total. This prevents double-counting when the
- * status line runs multiple times per session.
+ * status line runs multiple times per session. A session seen for the first time may start at a
+ * cost it did not spend today (a fork, a resume): inherited-cost.ts tells how much.
  * @handbook 3.3-widget-data-sources
  * @handbook 4.7-cross-process-file-cache
  * @tested scripts/__tests__/widgets.test.ts
@@ -15,6 +16,7 @@
 import { readFile } from 'fs/promises';
 import { debugLog } from './debug.js';
 import { fileCachePath, writeAtomic } from './file-cache.js';
+import { getInheritedCost } from './inherited-cost.js';
 
 const BUDGET_FILE = fileCachePath('budget.json');
 
@@ -99,16 +101,18 @@ async function saveBudgetState(state: BudgetState): Promise<void> {
  *
  * @param sessionId - Current session identifier
  * @param sessionCost - Total cost for this session so far
+ * @param transcriptPath - The session's transcript, to tell a cost it started with from its own
  * @returns Current daily total cost
  */
 export async function recordCostAndGetDaily(
   sessionId: string,
   sessionCost: number,
+  transcriptPath?: string,
 ): Promise<number> {
   // Deduplicate concurrent calls (budget + todayCost widgets render in same Promise.all).
-  // Assumes all concurrent callers in a single render cycle pass the same sessionId/sessionCost.
+  // Assumes all concurrent callers in a single render cycle pass the same arguments.
   if (pendingRecordDaily) return pendingRecordDaily;
-  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost);
+  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath);
   try {
     return await pendingRecordDaily;
   } finally {
@@ -119,19 +123,23 @@ export async function recordCostAndGetDaily(
 async function recordCostAndGetDailyImpl(
   sessionId: string,
   sessionCost: number,
+  transcriptPath: string | undefined,
 ): Promise<number> {
   const state = await loadBudgetState();
 
-  // Skip zero-cost sessions to prevent unbounded map growth
-  if (sessionCost <= 0 && !(sessionId in state.sessions)) {
-    return state.dailyTotal;
-  }
+  const isNew = !(sessionId in state.sessions);
 
-  const lastSeen = state.sessions[sessionId] ?? 0;
+  // Skip zero-cost sessions to prevent unbounded map growth
+  if (isNew && sessionCost <= 0) return state.dailyTotal;
+
+  const lastSeen = state.sessions[sessionId] ?? (await getInheritedCost(sessionCost, transcriptPath));
+  if (lastSeen === null) return state.dailyTotal;
+
   const delta = Math.max(0, sessionCost - lastSeen);
 
-  // Skip save when nothing changed
-  if (delta === 0) return state.dailyTotal;
+  // Skip save when nothing changed. A new session is saved even so: what told its inherited
+  // cost apart (a fork has no transcript yet) is gone by the next render.
+  if (delta === 0 && !isNew) return state.dailyTotal;
 
   state.dailyTotal += delta;
   // Re-inserted, so key order is by last spending: a new day keeps the newest sessions

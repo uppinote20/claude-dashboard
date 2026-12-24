@@ -682,10 +682,12 @@ async function switchSession($, sessionId) {
   if (isBandOn) await stopBand($);
   snapshot.sessionId = sessionId;
   snapshot.effort = void 0;
+  snapshot.costUsd = void 0;
   paneView = "dashboard";
-  const [usage, model] = await Promise.allSettled([$.session.usage(), $.session.model()]);
+  const [usage, model, current] = await Promise.allSettled([$.session.usage(), $.session.model(), $.session.id()]);
   if (usage.status === "fulfilled") applyUsage(usage.value);
   else $.ui.log(`${strings().renderFailed}: ${usage.reason.message}`);
+  if (current.status === "rejected" || current.value !== sessionId) snapshot.costUsd = void 0;
   if (model.status === "fulfilled") snapshot.model = model.value;
   else $.ui.log(`${strings().renderFailed}: ${model.reason.message}`);
   if (wasBandOn || await bandDefault($)) {

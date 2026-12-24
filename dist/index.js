@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // scripts/statusline.ts
-import { readFile as readFile14, stat as stat14 } from "fs/promises";
+import { readFile as readFile15, stat as stat14 } from "fs/promises";
 import { join as join9 } from "path";
 import { homedir as homedir4 } from "os";
 
@@ -4978,7 +4978,97 @@ var forecastWidget = {
 };
 
 // scripts/utils/budget.ts
+import { readFile as readFile13 } from "fs/promises";
+
+// scripts/utils/inherited-cost.ts
 import { readFile as readFile12 } from "fs/promises";
+
+// scripts/mod/toggle.ts
+var PANE_VIEWS = ["dashboard", "turns", "agents", "files", "todos", "errors", "bg"];
+function isPaneView(value) {
+  return value !== void 0 && PANE_VIEWS.includes(value);
+}
+
+// scripts/utils/render-mode.ts
+var MOD_UNAVAILABLE_WIDGETS = ["cacheHit"];
+var SURFACES = ["pane", "band"];
+var NAMED_MODES = ["compact", "normal", "detailed"];
+function resolveRenderMode(env) {
+  if (env.CLAUDE_DASHBOARD_MOD !== "1") return { fromMod: false };
+  if (env.CLAUDE_DASHBOARD_MOD_SETTINGS === "1") return { fromMod: true, printSettings: true };
+  if (env.CLAUDE_DASHBOARD_BAND_OFF) {
+    return { fromMod: true, clearSession: env.CLAUDE_DASHBOARD_BAND_OFF };
+  }
+  if (env.CLAUDE_DASHBOARD_BAND_SESSION) {
+    return { fromMod: true, surface: "band", markSession: env.CLAUDE_DASHBOARD_BAND_SESSION };
+  }
+  const requested = env.CLAUDE_DASHBOARD_SURFACE;
+  if (!requested || !SURFACES.includes(requested)) return { fromMod: true };
+  const view = env.CLAUDE_DASHBOARD_PANE_VIEW;
+  return requested === "pane" && isPaneView(view) && view !== "dashboard" ? { fromMod: true, surface: requested, paneView: view } : { fromMod: true, surface: requested };
+}
+function resolveModLayout(config, surface, isWidget = () => true) {
+  const fallback = surface === "pane" ? { displayMode: "detailed", lines: void 0 } : {};
+  return configuredLayout(surface === "pane" ? config.modPane : config.modBand, isWidget) ?? fallback;
+}
+function isPaneOverview(config, isWidget = () => true) {
+  return configuredLayout(config.modPane, isWidget) === null;
+}
+function configuredLayout(value, isWidget) {
+  if (typeof value === "string") {
+    if (NAMED_MODES.includes(value)) {
+      return { displayMode: value, lines: void 0 };
+    }
+    const lines = parsePreset(value);
+    return lines.length > 0 ? { displayMode: "custom", lines } : null;
+  }
+  if (Array.isArray(value)) {
+    const lines = customLines(value, isWidget);
+    return lines.length > 0 ? { displayMode: "custom", lines } : null;
+  }
+  return null;
+}
+function customLines(value, isWidget) {
+  return value.filter((line) => Array.isArray(line)).map(
+    (line) => line.filter((id) => typeof id === "string" && isWidget(id))
+  ).filter((line) => line.length > 0);
+}
+
+// scripts/utils/inherited-cost.ts
+async function getInheritedCost(cost, transcriptPath) {
+  if (!transcriptPath) {
+    return resolveRenderMode(process.env).fromMod ? cost : 0;
+  }
+  let transcript;
+  try {
+    transcript = await readFile12(transcriptPath, "utf-8");
+  } catch (error) {
+    if (isErrnoException(error, "ENOENT")) return cost;
+    debugLog("budget", "Failed to read the transcript", error);
+    return 0;
+  }
+  const midnight = (/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0);
+  let inherited = 0;
+  let hasRequest = false;
+  for (const line of transcript.split("\n")) {
+    if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.type === "cost-state" && typeof entry.totalCostUSD === "number") {
+      inherited = entry.totalCostUSD;
+    } else if (entry.type === "assistant" && !entry.forkedFrom) {
+      hasRequest = true;
+      if (Date.parse(entry.timestamp ?? "") < midnight) inherited = cost;
+    }
+  }
+  return hasRequest ? inherited : null;
+}
+
+// scripts/utils/budget.ts
 var BUDGET_FILE = fileCachePath("budget.json");
 var budgetCache = null;
 var pendingRecordDaily = null;
@@ -4994,7 +5084,7 @@ async function loadBudgetState() {
   }
   const fresh = { date: today, dailyTotal: 0, sessions: {} };
   try {
-    const content = await readFile12(BUDGET_FILE, "utf-8");
+    const content = await readFile13(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
     if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
       return fresh;
@@ -5017,23 +5107,23 @@ async function saveBudgetState(state) {
     debugLog("budget", "Failed to save budget state", error);
   }
 }
-async function recordCostAndGetDaily(sessionId, sessionCost) {
+async function recordCostAndGetDaily(sessionId, sessionCost, transcriptPath) {
   if (pendingRecordDaily) return pendingRecordDaily;
-  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost);
+  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath);
   try {
     return await pendingRecordDaily;
   } finally {
     pendingRecordDaily = null;
   }
 }
-async function recordCostAndGetDailyImpl(sessionId, sessionCost) {
+async function recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath) {
   const state = await loadBudgetState();
-  if (sessionCost <= 0 && !(sessionId in state.sessions)) {
-    return state.dailyTotal;
-  }
-  const lastSeen = state.sessions[sessionId] ?? 0;
+  const isNew = !(sessionId in state.sessions);
+  if (isNew && sessionCost <= 0) return state.dailyTotal;
+  const lastSeen = state.sessions[sessionId] ?? await getInheritedCost(sessionCost, transcriptPath);
+  if (lastSeen === null) return state.dailyTotal;
   const delta = Math.max(0, sessionCost - lastSeen);
-  if (delta === 0) return state.dailyTotal;
+  if (delta === 0 && !isNew) return state.dailyTotal;
   state.dailyTotal += delta;
   delete state.sessions[sessionId];
   state.sessions[sessionId] = sessionCost;
@@ -5053,7 +5143,7 @@ var budgetWidget = {
     if (!dailyBudget || dailyBudget <= 0) return null;
     const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
     const sessionId = ctx.stdin.session_id || "default";
-    const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost);
+    const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost, ctx.stdin.transcript_path);
     return {
       dailyTotal,
       dailyBudget,
@@ -5204,7 +5294,7 @@ var todayCostWidget = {
   async getData(ctx) {
     const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
     const sessionId = ctx.stdin.session_id || "default";
-    const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost);
+    const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost, ctx.stdin.transcript_path);
     if (dailyTotal <= 0) return null;
     return { dailyTotal };
   },
@@ -5478,7 +5568,7 @@ var agentModeWidget = {
 };
 
 // scripts/widgets/account.ts
-import { readFile as readFile13, stat as stat12 } from "fs/promises";
+import { readFile as readFile14, stat as stat12 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
 var ACCOUNT_CACHE_TTL_SECONDS = 3600;
 var emailCache = null;
@@ -5500,7 +5590,7 @@ async function readAccountEmail() {
   }
   let email = null;
   try {
-    const value = JSON.parse(await readFile13(path6, "utf-8"))?.oauthAccount?.emailAddress;
+    const value = JSON.parse(await readFile14(path6, "utf-8"))?.oauthAccount?.emailAddress;
     email = typeof value === "string" && value.trim() || null;
   } catch (error) {
     debugLog("account", `failed to read ${path6}`, error);
@@ -5634,57 +5724,6 @@ async function renderLine(widgetIds, ctx) {
 async function formatOutput(ctx, space) {
   const lines = await Promise.all(getLines(ctx.config).map((widgetIds) => renderLine(widgetIds, ctx)));
   return layOutLines(lines, getSeparator(), space).join("\n");
-}
-
-// scripts/mod/toggle.ts
-var PANE_VIEWS = ["dashboard", "turns", "agents", "files", "todos", "errors", "bg"];
-function isPaneView(value) {
-  return value !== void 0 && PANE_VIEWS.includes(value);
-}
-
-// scripts/utils/render-mode.ts
-var MOD_UNAVAILABLE_WIDGETS = ["cacheHit"];
-var SURFACES = ["pane", "band"];
-var NAMED_MODES = ["compact", "normal", "detailed"];
-function resolveRenderMode(env) {
-  if (env.CLAUDE_DASHBOARD_MOD !== "1") return { fromMod: false };
-  if (env.CLAUDE_DASHBOARD_MOD_SETTINGS === "1") return { fromMod: true, printSettings: true };
-  if (env.CLAUDE_DASHBOARD_BAND_OFF) {
-    return { fromMod: true, clearSession: env.CLAUDE_DASHBOARD_BAND_OFF };
-  }
-  if (env.CLAUDE_DASHBOARD_BAND_SESSION) {
-    return { fromMod: true, surface: "band", markSession: env.CLAUDE_DASHBOARD_BAND_SESSION };
-  }
-  const requested = env.CLAUDE_DASHBOARD_SURFACE;
-  if (!requested || !SURFACES.includes(requested)) return { fromMod: true };
-  const view = env.CLAUDE_DASHBOARD_PANE_VIEW;
-  return requested === "pane" && isPaneView(view) && view !== "dashboard" ? { fromMod: true, surface: requested, paneView: view } : { fromMod: true, surface: requested };
-}
-function resolveModLayout(config, surface, isWidget = () => true) {
-  const fallback = surface === "pane" ? { displayMode: "detailed", lines: void 0 } : {};
-  return configuredLayout(surface === "pane" ? config.modPane : config.modBand, isWidget) ?? fallback;
-}
-function isPaneOverview(config, isWidget = () => true) {
-  return configuredLayout(config.modPane, isWidget) === null;
-}
-function configuredLayout(value, isWidget) {
-  if (typeof value === "string") {
-    if (NAMED_MODES.includes(value)) {
-      return { displayMode: value, lines: void 0 };
-    }
-    const lines = parsePreset(value);
-    return lines.length > 0 ? { displayMode: "custom", lines } : null;
-  }
-  if (Array.isArray(value)) {
-    const lines = customLines(value, isWidget);
-    return lines.length > 0 ? { displayMode: "custom", lines } : null;
-  }
-  return null;
-}
-function customLines(value, isWidget) {
-  return value.filter((line) => Array.isArray(line)).map(
-    (line) => line.filter((id) => typeof id === "string" && isWidget(id))
-  ).filter((line) => line.length > 0);
 }
 
 // scripts/views/shared.ts
@@ -6116,7 +6155,7 @@ async function loadConfig() {
     if (configCache?.mtime === mtime) {
       return configCache.config;
     }
-    const content = await readFile14(CONFIG_PATH, "utf-8");
+    const content = await readFile15(CONFIG_PATH, "utf-8");
     const userConfig = JSON.parse(content);
     const config = {
       ...DEFAULT_CONFIG,
