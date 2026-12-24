@@ -6,7 +6,7 @@
  * We store per-session "last seen cost" to compute the delta (new spending since last check),
  * then add that delta to the daily total. This prevents double-counting when the
  * status line runs multiple times per session. A session seen for the first time may start at a
- * cost it did not spend (a fork, a resume): inherited-cost.ts tells how much.
+ * cost it did not spend today (a fork, a resume): inherited-cost.ts tells how much.
  * @handbook 3.3-widget-data-sources
  * @handbook 4.7-cross-process-file-cache
  * @tested scripts/__tests__/widgets.test.ts
@@ -110,7 +110,7 @@ export async function recordCostAndGetDaily(
   transcriptPath?: string,
 ): Promise<number> {
   // Deduplicate concurrent calls (budget + todayCost widgets render in same Promise.all).
-  // Assumes all concurrent callers in a single render cycle pass the same sessionId/sessionCost.
+  // Assumes all concurrent callers in a single render cycle pass the same arguments.
   if (pendingRecordDaily) return pendingRecordDaily;
   pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath);
   try {
@@ -132,9 +132,7 @@ async function recordCostAndGetDailyImpl(
   // Skip zero-cost sessions to prevent unbounded map growth
   if (isNew && sessionCost <= 0) return state.dailyTotal;
 
-  const lastSeen = isNew
-    ? await getInheritedCost(sessionCost, transcriptPath)
-    : state.sessions[sessionId];
+  const lastSeen = state.sessions[sessionId] ?? (await getInheritedCost(sessionCost, transcriptPath));
   if (lastSeen === null) return state.dailyTotal;
 
   const delta = Math.max(0, sessionCost - lastSeen);

@@ -5035,13 +5035,6 @@ function customLines(value, isWidget) {
 }
 
 // scripts/utils/inherited-cost.ts
-function parseEntry(line) {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-}
 async function getInheritedCost(cost, transcriptPath) {
   if (!transcriptPath) {
     return resolveRenderMode(process.env).fromMod ? cost : 0;
@@ -5055,22 +5048,24 @@ async function getInheritedCost(cost, transcriptPath) {
     return 0;
   }
   const midnight = (/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0);
-  let restored = 0;
+  let inherited = 0;
   let hasRequest = false;
-  let spentBeforeToday = false;
   for (const line of transcript.split("\n")) {
     if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
-    const entry = parseEntry(line);
-    if (entry?.type === "cost-state" && typeof entry.totalCostUSD === "number") {
-      restored = entry.totalCostUSD;
-      spentBeforeToday = false;
-    } else if (entry?.type === "assistant" && !entry.forkedFrom) {
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry.type === "cost-state" && typeof entry.totalCostUSD === "number") {
+      inherited = entry.totalCostUSD;
+    } else if (entry.type === "assistant" && !entry.forkedFrom) {
       hasRequest = true;
-      if (Date.parse(entry.timestamp ?? "") < midnight) spentBeforeToday = true;
+      if (Date.parse(entry.timestamp ?? "") < midnight) inherited = cost;
     }
   }
-  if (!hasRequest) return null;
-  return spentBeforeToday ? cost : restored;
+  return hasRequest ? inherited : null;
 }
 
 // scripts/utils/budget.ts
@@ -5125,7 +5120,7 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath)
   const state = await loadBudgetState();
   const isNew = !(sessionId in state.sessions);
   if (isNew && sessionCost <= 0) return state.dailyTotal;
-  const lastSeen = isNew ? await getInheritedCost(sessionCost, transcriptPath) : state.sessions[sessionId];
+  const lastSeen = state.sessions[sessionId] ?? await getInheritedCost(sessionCost, transcriptPath);
   if (lastSeen === null) return state.dailyTotal;
   const delta = Math.max(0, sessionCost - lastSeen);
   if (delta === 0 && !isNew) return state.dailyTotal;

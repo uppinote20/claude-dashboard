@@ -1,5 +1,5 @@
 /**
- * How much of a session's cost was there before the session spent anything itself.
+ * How much of the cost of a session seen for the first time was not spent today.
  *
  * `cost.total_cost_usd` alone cannot tell: `--resume <id> --fork-session` starts a new session id
  * at the origin's cost, while `/branch` and `/clear` start one at zero.
@@ -24,18 +24,10 @@ interface Entry {
   totalCostUSD?: number;
 }
 
-function parseEntry(line: string): Entry | null {
-  try {
-    return JSON.parse(line) as Entry;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The part of `cost` a session seen for the first time did not spend today, or null while its
- * transcript shows no request of its own. Then the cost is not its own or the transcript lags
- * behind, so the figure is no baseline either: ask again on the next render.
+ * transcript shows no request of its own: the cost may be another session's or the transcript
+ * lag behind, so ask again on the next render.
  *
  * Reads the whole transcript, so call it only for a session that is not tracked yet.
  */
@@ -59,25 +51,26 @@ export async function getInheritedCost(
   }
 
   const midnight = new Date().setHours(0, 0, 0, 0);
-  let restored = 0;
+  let inherited = 0;
   let hasRequest = false;
-  let spentBeforeToday = false;
 
   for (const line of transcript.split('\n')) {
     // Most of a transcript is other entries: parse only what may matter
     if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
 
-    const entry = parseEntry(line);
-    if (entry?.type === 'cost-state' && typeof entry.totalCostUSD === 'number') {
-      restored = entry.totalCostUSD;
-      spentBeforeToday = false;
-    } else if (entry?.type === 'assistant' && !entry.forkedFrom) {
+    let entry: Entry;
+    try {
+      entry = JSON.parse(line) as Entry;
+    } catch {
+      continue; // Still being written
+    }
+    if (entry.type === 'cost-state' && typeof entry.totalCostUSD === 'number') {
+      inherited = entry.totalCostUSD;
+    } else if (entry.type === 'assistant' && !entry.forkedFrom) {
       hasRequest = true;
-      if (Date.parse(entry.timestamp ?? '') < midnight) spentBeforeToday = true;
+      // Spending on both sides of midnight cannot be told apart, so none of it counts
+      if (Date.parse(entry.timestamp ?? '') < midnight) inherited = cost;
     }
   }
-
-  if (!hasRequest) return null;
-  // Spending on both sides of midnight cannot be told apart, so none of it counts
-  return spentBeforeToday ? cost : restored;
+  return hasRequest ? inherited : null;
 }

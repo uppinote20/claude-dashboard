@@ -100,7 +100,7 @@ claude-dashboard/
 │       ├── progress-bar.ts  # Progress bar rendering
 │       ├── session.ts       # Session duration tracking
 │       ├── budget.ts        # Budget tracking utilities
-│       ├── inherited-cost.ts # What a session seen for the first time did not spend itself (fork, resume)
+│       ├── inherited-cost.ts # What a session seen for the first time did not spend today (fork, resume)
 │       ├── text-width.ts    # Terminal column width, breaking lines to fit the terminal
 │       ├── subagents.ts     # Subagent transcript scan (agent-*.jsonl + .meta.json), stale background tasks
 │       ├── band-marker.ts   # Per-session band heartbeat marker (band-<sessionId>)
