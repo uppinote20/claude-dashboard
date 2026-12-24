@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { vi } from 'vitest';
-import type { Translations, Config, StdinInput } from '../types.js';
+import type { Translations, Config, StdinInput, UsageLimits, WidgetContext } from '../types.js';
 import { PER_REQUEST_AUTH_ENV } from '../utils/provider.js';
 
 export const MOCK_TRANSLATIONS: Translations = {
@@ -117,6 +117,14 @@ export const NOW = Date.parse('2026-12-23T12:00:00Z');
 export const limitAt = (utilization: number, hoursToReset: number) => ({
   utilization,
   resets_at: new Date(NOW + hoursToReset * 3_600_000).toISOString(),
+});
+
+/** A widget context with these rate limits; null for none known. */
+export const limitsCtx = (limits: Partial<UsageLimits> | null): WidgetContext => ({
+  stdin: MOCK_STDIN,
+  config: MOCK_CONFIG,
+  translations: MOCK_TRANSLATIONS,
+  rateLimits: limits && { five_hour: null, seven_day: null, seven_day_sonnet: null, ...limits },
 });
 
 /** Keep a contributor's own provider and auth out of tests; undo with vi.unstubAllEnvs(). */

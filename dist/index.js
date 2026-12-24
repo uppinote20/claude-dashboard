@@ -3046,6 +3046,51 @@ var burnRateWidget = {
   }
 };
 
+// scripts/utils/limit-history.ts
+var MINUTE_MS = 6e4;
+var LOOKBACK_MS = {
+  "5h": 30 * MINUTE_MS,
+  "7d": 24 * 60 * MINUTE_MS
+};
+var SAMPLES = 30;
+var historyFile = () => fileCachePath(`limit-history-${hashToken(getClaudeJsonPath())}.json`);
+function windowId(w) {
+  return `${w.label}@${Math.round(w.resetsAt / MINUTE_MS)}`;
+}
+async function recordUsage(windows, now) {
+  const history = (await loadFileCache(historyFile(), Infinity))?.data ?? {};
+  let changed = false;
+  for (const w of windows) {
+    const id = windowId(w);
+    const samples = history[id] ?? [];
+    const last = samples.at(-1);
+    const isDue = !last || now - last[0] >= LOOKBACK_MS[w.label] / SAMPLES && w.utilization >= last[1];
+    if (!isDue) continue;
+    const lastBefore = samples.findLastIndex(([at]) => at <= now - LOOKBACK_MS[w.label]);
+    history[id] = [...samples.slice(Math.max(0, lastBefore)), [now, w.utilization]];
+    changed = true;
+  }
+  if (changed) {
+    const open4 = Object.entries(history).filter(([id]) => Number(id.split("@")[1]) * MINUTE_MS > now);
+    await saveFileCache(historyFile(), Object.fromEntries(open4));
+  }
+  return windows.map((w) => recentRate(w, history[windowId(w)], now));
+}
+function utilizationAt(points, t) {
+  const next = points.findIndex(([at]) => at >= t);
+  if (next <= 0) return points[0][1];
+  const [fromAt, from] = points[next - 1];
+  const [toAt, to] = points[next];
+  return from + (to - from) * (t - fromAt) / (toAt - fromAt);
+}
+function recentRate(w, samples, now) {
+  const start = now - w.elapsedMs;
+  const overMs = Math.min(LOOKBACK_MS[w.label], w.elapsedMs);
+  const earlier = samples.filter(([at, used]) => at > start && at < now && used <= w.utilization);
+  const points = [[start, 0], ...earlier, [now, w.utilization]];
+  return (w.utilization - utilizationAt(points, now - overMs)) / overMs;
+}
+
 // scripts/utils/limit-window.ts
 var HOUR_MS = 36e5;
 var WINDOWS = [
@@ -3057,12 +3102,13 @@ function getWindowUsage(ctx, now) {
   return WINDOWS.flatMap(({ key, label, lengthMs }) => {
     const limit = ctx.rateLimits?.[key];
     if (!limit?.resets_at) return [];
-    const remainingMs = Date.parse(limit.resets_at) - now;
+    const resetsAt = Date.parse(limit.resets_at);
+    const remainingMs = resetsAt - now;
     if (!(remainingMs > 0)) return [];
     const { utilization } = limit;
     const elapsedMs = Math.max(0, lengthMs - remainingMs);
     const elapsedPercent = elapsedMs / lengthMs * 100;
-    return [{ label, utilization, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
+    return [{ label, utilization, resetsAt, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
   });
 }
 
@@ -3075,11 +3121,13 @@ var depletionTimeWidget = {
     const now = Date.now();
     const windows = getWindowUsage(ctx, now);
     if (windows.some((w) => w.utilization >= 100)) return null;
-    const estimates = windows.filter((w) => w.elapsedPercent >= MIN_ELAPSED_PERCENT && w.delta > 0).map((w) => ({
-      limitType: w.label,
-      // At the window's average rate so far
-      depletesAt: now + w.elapsedMs * (100 - w.utilization) / w.utilization
-    })).sort((a, b) => a.depletesAt - b.depletesAt);
+    const recentRates = await recordUsage(windows, now);
+    const estimates = windows.flatMap((w, i) => {
+      if (w.elapsedPercent < MIN_ELAPSED_PERCENT) return [];
+      const rate = Math.max(w.utilization / w.elapsedMs, recentRates[i]);
+      const depletesAt = now + (100 - w.utilization) / rate;
+      return depletesAt < w.resetsAt ? [{ limitType: w.label, depletesAt }] : [];
+    }).sort((a, b) => a.depletesAt - b.depletesAt);
     return estimates[0] ?? null;
   },
   render(data, ctx) {

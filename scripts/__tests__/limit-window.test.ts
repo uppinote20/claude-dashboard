@@ -5,18 +5,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { getWindowUsage } from '../utils/limit-window.js';
 import type { UsageLimits } from '../types.js';
-import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS, NOW, limitAt, stubSubscriptionEnv } from './fixtures.js';
+import { NOW, limitAt, limitsCtx, stubSubscriptionEnv } from './fixtures.js';
 
 const usage = (five_hour: UsageLimits['five_hour'], seven_day: UsageLimits['seven_day'] = null) =>
-  getWindowUsage(
-    {
-      stdin: MOCK_STDIN,
-      config: MOCK_CONFIG,
-      translations: MOCK_TRANSLATIONS,
-      rateLimits: { five_hour, seven_day, seven_day_sonnet: null },
-    },
-    NOW
-  );
+  getWindowUsage(limitsCtx({ five_hour, seven_day }), NOW);
 
 describe('getWindowUsage', () => {
   beforeEach(stubSubscriptionEnv);
@@ -24,7 +16,7 @@ describe('getWindowUsage', () => {
 
   it('derives the elapsed share from the reset time and the window length', () => {
     expect(usage(limitAt(60, 4))).toEqual([
-      { label: '5h', utilization: 60, elapsedMs: 3_600_000, elapsedPercent: 20, delta: 40 },
+      { label: '5h', utilization: 60, resetsAt: NOW + 4 * 3_600_000, elapsedMs: 3_600_000, elapsedPercent: 20, delta: 40 },
     ]);
   });
 
