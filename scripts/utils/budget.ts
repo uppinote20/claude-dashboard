@@ -8,6 +8,7 @@
  * status line runs multiple times per session.
  * @handbook 3.3-widget-data-sources
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/budget.test.ts
  */
 
 import { readFile, mkdir, writeFile } from 'fs/promises';
@@ -23,7 +24,7 @@ interface BudgetState {
   date: string;
   /** Total cost accumulated today across all sessions */
   dailyTotal: number;
-  /** Per-session last-seen cost to compute deltas */
+  /** Per-session last-seen cost to compute deltas, the session that spent last at the end */
   sessions: Record<string, number>;
 }
 
@@ -72,7 +73,7 @@ async function loadBudgetState(): Promise<BudgetState> {
 
     if (state.date !== today) {
       // Keep the last-seen costs, so a session still running adds only what it spends from now on.
-      // Only the newest 1000 sessions, to bound the file.
+      // Only the 1000 that spent last, to bound the file.
       fresh.sessions = Object.fromEntries(Object.entries(state.sessions).slice(-1000));
       return fresh;
     }
@@ -141,6 +142,8 @@ async function recordCostAndGetDailyImpl(
   if (delta === 0) return state.dailyTotal;
 
   state.dailyTotal += delta;
+  // Re-inserted, so key order is by last spending: a new day keeps the newest sessions
+  delete state.sessions[sessionId];
   state.sessions[sessionId] = sessionCost;
 
   // Save asynchronously (don't block rendering)

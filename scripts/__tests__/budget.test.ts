@@ -1,4 +1,5 @@
 /**
+ * @handbook 8.1-test-structure
  * @covers scripts/utils/budget.ts
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -64,5 +65,15 @@ describe('daily cost', () => {
     expect(saved.dailyTotal).toBe(1);
     expect(Object.keys(saved.sessions)).toHaveLength(1000);
     expect(saved.sessions).not.toHaveProperty('s0');
+  });
+
+  it('counts a session as newest by its last spending, not by when it started', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    // `old` started first and is still running
+    const sessions = Object.fromEntries(['old', ...Array.from({ length: 1000 }, (_, i) => `s${i}`)].map((id) => [id, 1]));
+    file = JSON.stringify({ date: '2026-12-23', dailyTotal: 1001, sessions });
+
+    expect(await render('2026-12-23T23:00:00Z', 'old', 5)).toBe(1005);
+    expect(await render('2026-12-24T01:00:00Z', 'old', 6)).toBe(1);
   });
 });

@@ -4770,6 +4770,7 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost) {
   const delta = Math.max(0, sessionCost - lastSeen);
   if (delta === 0) return state.dailyTotal;
   state.dailyTotal += delta;
+  delete state.sessions[sessionId];
   state.sessions[sessionId] = sessionCost;
   saveBudgetState(state).catch(() => {
   });
