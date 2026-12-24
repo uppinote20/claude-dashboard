@@ -23,6 +23,7 @@ import { getTranslations } from './utils/i18n.js';
 import { formatOutput, getWidget } from './widgets/index.js';
 import { hasScopedWeeklyLimits } from './widgets/rate-limit.js';
 import { hasNoSubscriptionQuota } from './utils/provider.js';
+import { statusLineSpace } from './utils/text-width.js';
 import { resolveRenderMode, resolveModLayout, isPaneOverview, MOD_UNAVAILABLE_WIDGETS } from './utils/render-mode.js';
 import { renderPaneView } from './views/index.js';
 import { renderOverview } from './views/overview.js';
@@ -214,8 +215,9 @@ async function main(): Promise<void> {
     rateLimits,
   };
 
-  // Format output using widget system
-  const output = paneOverview ? await renderOverview(ctx) : await formatOutput(ctx);
+  // The mod draws on surfaces of its own, whose size is not the terminal's.
+  const space = renderMode.fromMod || config.wrap === false ? undefined : await statusLineSpace();
+  const output = paneOverview ? await renderOverview(ctx) : await formatOutput(ctx, space);
 
   console.log(output);
 }

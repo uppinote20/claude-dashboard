@@ -834,9 +834,9 @@ export function extractToolTarget(name: string, input: unknown): string | undefi
       return typeof inp.notebook_path === 'string' ? basename(inp.notebook_path) : undefined;
     case 'Glob':
     case 'Grep':
-      return typeof inp.pattern === 'string' ? truncate(inp.pattern, 20) : undefined;
+      return typeof inp.pattern === 'string' ? oneLine(inp.pattern, 20) : undefined;
     case 'Bash':
-      return typeof inp.command === 'string' ? truncate(inp.command, 25) : undefined;
+      return typeof inp.command === 'string' ? oneLine(inp.command, 25) : undefined;
     default:
       return undefined;
   }

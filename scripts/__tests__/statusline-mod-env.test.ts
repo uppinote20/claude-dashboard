@@ -22,9 +22,9 @@ const STDIN = JSON.stringify({
 });
 
 let home: string;
-const run = (env: Record<string, string> = {}) =>
+const run = (env: Record<string, string> = {}, input = STDIN) =>
   execFileSync('node', [path.join(ROOT, 'dist/index.js')], {
-    input: STDIN,
+    input,
     env: { PATH: process.env.PATH!, HOME: home, ...env },
     encoding: 'utf8',
   });
@@ -46,6 +46,24 @@ describe('renderer under mod env', () => {
   it('warns on missing limits only when the session should have some', () => {
     expect(run()).toContain('⚠️');
     expect(run({ ANTHROPIC_API_KEY: 'test' })).not.toContain('⚠️');
+  });
+
+  it('breaks lines to fit the terminal, except for the mod and with wrap off', () => {
+    const narrow = { COLUMNS: '30', LINES: '50', ANTHROPIC_API_KEY: 'test' };
+    const rows = (env: Record<string, string>) => run(env).trimEnd().split('\n').length;
+
+    expect(rows({ ANTHROPIC_API_KEY: 'test' })).toBe(1);
+    expect(rows(narrow)).toBeGreaterThan(1);
+    expect(rows({ ...narrow, COLUMNS: '300' })).toBe(1);
+    expect(rows({ ...narrow, CLAUDE_DASHBOARD_MOD: '1', CLAUDE_DASHBOARD_BAND_SESSION: 'other' })).toBe(1);
+    writeConfig({ wrap: false });
+    expect(rows(narrow)).toBe(1);
+  });
+
+  it('keeps a widget whose text holds line breaks on one row', () => {
+    writeConfig({ displayMode: 'custom', lines: [['sessionName', 'model']] });
+    const input = JSON.stringify({ ...JSON.parse(STDIN), session_name: 'first\n  second' });
+    expect(run({ ANTHROPIC_API_KEY: 'test' }, input).trimEnd()).toMatch(/^[^\n]*first second[^\n]*Opus 5\.5[^\n]*$/);
   });
 
   it('band render marks the session and still prints', () => {

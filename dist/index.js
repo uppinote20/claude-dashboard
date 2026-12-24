@@ -1165,6 +1165,10 @@ function getTranslations(config) {
   return LOCALES[lang] || LOCALES.en;
 }
 
+// scripts/mod/ansi.ts
+var OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+var CSI = /\x1b\[([0-9;]*)([A-Za-z])/g;
+
 // scripts/utils/claude-settings.ts
 import { readFile as readFile3, stat as stat3 } from "fs/promises";
 import { join as join3 } from "path";
@@ -1190,6 +1194,53 @@ async function readClaudeSettings() {
 }
 function normalizeModelId(modelId) {
   return modelId.replace(/\[1m\]$/i, "").toLowerCase();
+}
+
+// scripts/utils/text-width.ts
+var ZERO_WIDTH = /[\p{M}\u200b-\u200d\u2060\ufeff]/u;
+var WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u;
+var EMOJI_VARIATION = "\uFE0F";
+function displayWidth(text) {
+  let width = 0;
+  let last = 0;
+  for (const ch of text.replace(OSC, "").replace(CSI, "")) {
+    if (ch === EMOJI_VARIATION && last === 1) {
+      width += 1;
+      last = 2;
+    } else if (!ZERO_WIDTH.test(ch)) {
+      last = WIDE.test(ch) ? 2 : 1;
+      width += last;
+    }
+  }
+  return width;
+}
+async function statusLineSpace(env = process.env) {
+  const [columns, lines] = [Number(env.COLUMNS), Number(env.LINES)];
+  if (!(columns > 0 && lines > 0)) return void 0;
+  const statusLine = (await readClaudeSettings())?.statusLine;
+  const padding = Number(statusLine?.padding) || 0;
+  return { columns: columns - 4 - 2 * padding, rows: Math.floor(lines / 2) - 5 };
+}
+function breakLine(outputs, separator, columns, maxRows) {
+  const rows = [];
+  for (const output of outputs) {
+    const joined = rows.at(-1) + separator + output;
+    if (rows.length > 0 && (rows.length >= maxRows || displayWidth(joined) <= columns)) {
+      rows[rows.length - 1] = joined;
+    } else {
+      rows.push(output);
+    }
+  }
+  return rows;
+}
+function layOutLines(lines, separator, { columns, rows } = { columns: Infinity, rows: Infinity }) {
+  const filled = lines.filter((outputs) => outputs.length > 0);
+  let spare = rows - filled.length;
+  return filled.flatMap((outputs) => {
+    const broken = breakLine(outputs, separator, columns, 1 + spare);
+    spare -= broken.length - 1;
+    return broken;
+  });
 }
 
 // scripts/utils/formatters.ts
@@ -2683,9 +2734,9 @@ function extractToolTarget(name, input) {
       return typeof inp.notebook_path === "string" ? basename2(inp.notebook_path) : void 0;
     case "Glob":
     case "Grep":
-      return typeof inp.pattern === "string" ? truncate(inp.pattern, 20) : void 0;
+      return typeof inp.pattern === "string" ? oneLine(inp.pattern, 20) : void 0;
     case "Bash":
-      return typeof inp.command === "string" ? truncate(inp.command, 25) : void 0;
+      return typeof inp.command === "string" ? oneLine(inp.command, 25) : void 0;
     default:
       return void 0;
   }
@@ -5505,7 +5556,8 @@ async function renderWidget(widgetId, ctx) {
 }
 function renderLoadedWidget(widgetId, loaded, ctx) {
   try {
-    return { id: widgetId, output: loaded.widget.render(loaded.data, ctx) };
+    const output = loaded.widget.render(loaded.data, ctx).replace(/\s*\n\s*/g, " ");
+    return { id: widgetId, output };
   } catch (error) {
     debugLog("widget", `Widget '${widgetId}' failed`, error);
     return null;
@@ -5515,18 +5567,11 @@ async function renderLine(widgetIds, ctx) {
   const results = await Promise.all(
     widgetIds.map((id) => renderWidget(id, ctx))
   );
-  const separator = getSeparator();
-  const outputs = results.filter((r) => r !== null && r.output.length > 0).map((r) => r.output);
-  return outputs.join(separator);
+  return results.filter((r) => r !== null && r.output.length > 0).map((r) => r.output);
 }
-async function renderAllLines(ctx) {
-  const lines = getLines(ctx.config);
-  const rendered = await Promise.all(lines.map((lineWidgets) => renderLine(lineWidgets, ctx)));
-  return rendered.filter((line) => line.length > 0);
-}
-async function formatOutput(ctx) {
-  const lines = await renderAllLines(ctx);
-  return lines.join("\n");
+async function formatOutput(ctx, space) {
+  const lines = await Promise.all(getLines(ctx.config).map((widgetIds) => renderLine(widgetIds, ctx)));
+  return layOutLines(lines, getSeparator(), space).join("\n");
 }
 
 // scripts/mod/toggle.ts
@@ -5908,12 +5953,6 @@ async function widgetText(id, ctx, hideErrors = false) {
 function padDisplay(text, width) {
   return text + " ".repeat(Math.max(1, width - displayWidth(text)));
 }
-var WIDE_CHAR = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/;
-function displayWidth(text) {
-  let width = 0;
-  for (const ch of text) width += WIDE_CHAR.test(ch) ? 2 : 1;
-  return width;
-}
 
 // scripts/utils/band-marker.ts
 import { mkdir as mkdir5, writeFile as writeFile5, unlink as unlink3, stat as stat13 } from "fs/promises";
@@ -6072,7 +6111,8 @@ async function main() {
     translations,
     rateLimits
   };
-  const output = paneOverview ? await renderOverview(ctx) : await formatOutput(ctx);
+  const space = renderMode.fromMod || config.wrap === false ? void 0 : await statusLineSpace();
+  const output = paneOverview ? await renderOverview(ctx) : await formatOutput(ctx, space);
   console.log(output);
 }
 main().catch(() => {

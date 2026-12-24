@@ -18,6 +18,7 @@ sidebar:
 | `disabledWidgets` | `WidgetId[]` | `[]` | 비활성화할 위젯 ID 목록. 모든 모드에서 필터링됩니다. |
 | `theme` | `ThemeId` | `'default'` | 색상 테마. |
 | `separator` | `SeparatorStyle` | `'pipe'` | 위젯 간 구분선 스타일. |
+| `wrap` | `boolean` | `true` | 터미널보다 긴 줄을 Claude Code가 `…`로 자르게 두지 않고 다음 줄로 이어 표시합니다. [좁은 터미널](/ko/guides/display-modes/#좁은-터미널) 참고. |
 | `preset` | `string` | - | 프리셋 단축키 문자열. 설정 시 `displayMode`를 `'custom'`으로 변경합니다. |
 | `dailyBudget` | `number` | - | 일일 예산 한도 (USD). 설정 시 `budget` 위젯이 활성화됩니다. |
 | `tagPatterns` | `string[]` | `["v*"]` | `tagStatus` 위젯용 glob 패턴 목록. 각 패턴은 HEAD에서 도달 가능한 최신 태그 하나에 매칭됩니다. 어떤 패턴도 매칭되지 않으면 위젯이 숨겨집니다. |

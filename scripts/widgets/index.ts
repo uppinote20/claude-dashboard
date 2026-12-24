@@ -15,6 +15,7 @@ import type {
 import { DISPLAY_PRESETS } from '../types.js';
 import { getSeparator } from '../utils/colors.js';
 import { debugLog } from '../utils/debug.js';
+import { layOutLines, type StatusLineSpace } from '../utils/text-width.js';
 
 // Widget imports
 import { modelWidget } from './model.js';
@@ -196,7 +197,9 @@ export async function renderWidget(
 }
 
 /**
- * Render data already fetched with loadWidgetData (lets a caller inspect it first)
+ * Render data already fetched with loadWidgetData (lets a caller inspect it first).
+ * The output is always one row: text from the model or the user can hold line breaks, and the
+ * layout counts rows.
  */
 export function renderLoadedWidget(
   widgetId: WidgetId,
@@ -204,7 +207,8 @@ export function renderLoadedWidget(
   ctx: WidgetContext
 ): WidgetRenderResult | null {
   try {
-    return { id: widgetId, output: loaded.widget.render(loaded.data, ctx) };
+    const output = loaded.widget.render(loaded.data, ctx).replace(/\s*\n\s*/g, ' ');
+    return { id: widgetId, output };
   } catch (error) {
     debugLog('widget', `Widget '${widgetId}' failed`, error);
     return null;
@@ -212,37 +216,25 @@ export function renderLoadedWidget(
 }
 
 /**
- * Render a line of widgets
+ * Render a line of widgets, leaving out the ones with nothing to show
  */
 async function renderLine(
   widgetIds: WidgetId[],
   ctx: WidgetContext
-): Promise<string> {
+): Promise<string[]> {
   const results = await Promise.all(
     widgetIds.map((id) => renderWidget(id, ctx))
   );
 
-  const separator = getSeparator();
-  const outputs = results
+  return results
     .filter((r): r is WidgetRenderResult => r !== null && r.output.length > 0)
     .map((r) => r.output);
-
-  return outputs.join(separator);
 }
 
 /**
- * Render all lines based on configuration
+ * Format final output: the configured lines, broken into more rows where `space` calls for it
  */
-export async function renderAllLines(ctx: WidgetContext): Promise<string[]> {
-  const lines = getLines(ctx.config);
-  const rendered = await Promise.all(lines.map((lineWidgets) => renderLine(lineWidgets, ctx)));
-  return rendered.filter((line) => line.length > 0);
-}
-
-/**
- * Format final output with multiple lines
- */
-export async function formatOutput(ctx: WidgetContext): Promise<string> {
-  const lines = await renderAllLines(ctx);
-  return lines.join('\n');
+export async function formatOutput(ctx: WidgetContext, space?: StatusLineSpace): Promise<string> {
+  const lines = await Promise.all(getLines(ctx.config).map((widgetIds) => renderLine(widgetIds, ctx)));
+  return layOutLines(lines, getSeparator(), space).join('\n');
 }

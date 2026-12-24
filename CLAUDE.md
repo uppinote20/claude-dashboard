@@ -98,6 +98,7 @@ claude-dashboard/
 │       ├── progress-bar.ts  # Progress bar rendering
 │       ├── session.ts       # Session duration tracking
 │       ├── budget.ts        # Budget tracking utilities
+│       ├── text-width.ts    # Terminal column width, breaking lines to fit the terminal
 │       ├── subagents.ts     # Subagent transcript scan (agent-*.jsonl + .meta.json), stale background tasks
 │       ├── band-marker.ts   # Per-session band heartbeat marker (band-<sessionId>)
 │       ├── render-mode.ts   # Mod pane/band render mode detection
@@ -317,6 +318,10 @@ Widget separator style via `"separator"` in config.
 | `space` | ` ` | `Model  Context  Cost` |
 | `dot` | `·` | `Model · Context · Cost` |
 | `arrow` | `›` | `Model › Context › Cost` |
+
+### Fitting the Terminal
+
+A line wider than the terminal is broken between widgets into more rows (`layOutLines` in `scripts/utils/text-width.ts`), using `COLUMNS` / `LINES` from Claude Code. Every configured line keeps one row; only spare rows are used for breaking. `"wrap": false` turns it off; the mod's pane and band are never broken this way.
 
 ### Widget Toggle
 
