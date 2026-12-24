@@ -5,10 +5,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 let file: string;
+/** Written aside, not in place yet */
+let written: string;
 vi.mock('fs/promises', () => ({
   mkdir: async () => undefined,
   readFile: async () => file,
-  writeFile: async (_path: string, data: string) => { file = data; },
+  writeFile: async (_path: string, data: string) => { written = data; },
+  rename: async () => { file = written; },
 }));
 
 /** One status line render at the given instant, in a fresh process. */

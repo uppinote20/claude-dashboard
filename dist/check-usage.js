@@ -109,7 +109,8 @@ function debugLog(context, message, error) {
 }
 
 // scripts/utils/file-cache.ts
-import { readFile as readFile2, writeFile, mkdir, readdir, stat as stat2, unlink } from "fs/promises";
+import { randomUUID } from "crypto";
+import { readFile as readFile2, rename, writeFile, mkdir, readdir, stat as stat2, unlink } from "fs/promises";
 import os from "os";
 import path from "path";
 var FILE_CACHE_DIR = path.join(os.homedir(), ".cache", "claude-dashboard");
@@ -145,14 +146,15 @@ async function loadFileCache(cacheFile, ttlSeconds) {
     return null;
   }
 }
-async function saveFileCache(cacheFile, data, mode = 384) {
+async function writeAtomic(file, text, mode = 384) {
+  await mkdir(path.dirname(file), { recursive: true, mode: 448 });
+  const partial = `${file}.${randomUUID()}.tmp`;
+  await writeFile(partial, text, { mode });
+  await rename(partial, file);
+}
+async function saveFileCache(cacheFile, data, mode) {
   try {
-    await mkdir(path.dirname(cacheFile), { recursive: true, mode: 448 });
-    await writeFile(
-      cacheFile,
-      JSON.stringify({ data, timestamp: Date.now() }),
-      { mode }
-    );
+    await writeAtomic(cacheFile, JSON.stringify({ data, timestamp: Date.now() }), mode);
   } catch (err) {
     debugLog("file-cache", `save failed for ${cacheFile}`, err);
   }
@@ -166,8 +168,8 @@ async function cleanupExpiredCache(cacheDir = FILE_CACHE_DIR) {
   try {
     const files = await readdir(cacheDir);
     for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p))) continue;
+      const isCache = file.endsWith(".json") && CLEANABLE_PREFIXES.some((p) => file.startsWith(p));
+      if (!isCache && !file.endsWith(".tmp")) continue;
       const filePath = path.join(cacheDir, file);
       try {
         const fileStat = await stat2(filePath);

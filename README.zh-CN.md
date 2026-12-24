@@ -117,7 +117,7 @@ git clone https://github.com/uppinote20/claude-dashboard.git "${CLAUDE_CONFIG_DI
 | | `vimMode` | Vim 模式（NORMAL/INSERT/VISUAL/VISUAL LINE），禁用 vim 时自动隐藏 |
 | | `apiDuration` | API 时间占总会话时间的百分比 |
 
-> ¹ 按限额窗口至今的平均速率计算，因此包含其他会话的用量。窗口的前 5%（5h 为 15 分钟，7d 约 8 小时）内隐藏。
+> ¹ 分别按限额窗口至今的平均速率和最近的速率（5h 取最近 30 分钟，7d 取最近一天）计算，取先耗尽者；因此即使 `pace` 仍为 ⇣，突然的大量使用也会显示。包含其他会话的用量。最近速率需要该小部件已启用同样长的时间。窗口的前 5%（5h 为 15 分钟，7d 约 8 小时）内隐藏。
 > ² 若未找到 `~/.codex/auth.json` 则自动隐藏。³ 若未找到 `~/.gemini/oauth_creds.json` 则自动隐藏 —— Gemini CLI 个人层级已于 2026-06-18 停用，改为 Antigravity CLI（企业版仍受支持）。⁴ 若未通过 `ANTHROPIC_BASE_URL` 检测到则自动隐藏。⁵ 需在配置中设置 `"dailyBudget"`。⁶ 高峰 = 工作日 5-11 AM PT；显示到下次切换的倒计时。⁷ 使用 `tagPatterns` 配置（默认 `["v*"]`）；无模式匹配可达标签时自动隐藏。⁸ 若未找到 `~/.gemini/antigravity-cli/antigravity-oauth-token` 则自动隐藏。
 
 国际化：支持英文和韩文（自动检测或通过设置指定）。

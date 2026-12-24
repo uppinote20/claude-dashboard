@@ -123,6 +123,17 @@ describe('file-cache', () => {
       }
     });
 
+    it('removes what interrupted writes left behind, of any file', async () => {
+      const [old, fresh] = ['limit-history-a.json.1-1.tmp', 'cache-b.json.2-1.tmp'].map((n) => path.join(tmpDir, n));
+      for (const p of [old, fresh]) writeFileSync(p, '{');
+      utimesSync(old, twoHoursAgoSec, twoHoursAgoSec);
+
+      await cleanupExpiredCache(tmpDir);
+
+      expect(existsSync(old)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+    });
+
     it('preserves non-matching files (e.g., codex-model-cache.json)', async () => {
       const protectedFile = path.join(tmpDir, 'codex-model-cache.json');
       writeFileSync(protectedFile, '{}');

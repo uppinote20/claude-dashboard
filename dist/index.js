@@ -2,8 +2,8 @@
 
 // scripts/statusline.ts
 import { readFile as readFile14, stat as stat14 } from "fs/promises";
-import { join as join10 } from "path";
-import { homedir as homedir5 } from "os";
+import { join as join9 } from "path";
+import { homedir as homedir4 } from "os";
 
 // scripts/types.ts
 var DISPLAY_PRESETS = {
@@ -613,7 +613,8 @@ function debugLog(context, message, error) {
 }
 
 // scripts/utils/file-cache.ts
-import { readFile as readFile2, writeFile, mkdir, readdir, stat as stat2, unlink } from "fs/promises";
+import { randomUUID } from "crypto";
+import { readFile as readFile2, rename, writeFile, mkdir, readdir, stat as stat2, unlink } from "fs/promises";
 import os from "os";
 import path from "path";
 var FILE_CACHE_DIR = path.join(os.homedir(), ".cache", "claude-dashboard");
@@ -649,14 +650,15 @@ async function loadFileCache(cacheFile, ttlSeconds) {
     return null;
   }
 }
-async function saveFileCache(cacheFile, data, mode = 384) {
+async function writeAtomic(file, text, mode = 384) {
+  await mkdir(path.dirname(file), { recursive: true, mode: 448 });
+  const partial = `${file}.${randomUUID()}.tmp`;
+  await writeFile(partial, text, { mode });
+  await rename(partial, file);
+}
+async function saveFileCache(cacheFile, data, mode) {
   try {
-    await mkdir(path.dirname(cacheFile), { recursive: true, mode: 448 });
-    await writeFile(
-      cacheFile,
-      JSON.stringify({ data, timestamp: Date.now() }),
-      { mode }
-    );
+    await writeAtomic(cacheFile, JSON.stringify({ data, timestamp: Date.now() }), mode);
   } catch (err) {
     debugLog("file-cache", `save failed for ${cacheFile}`, err);
   }
@@ -670,8 +672,8 @@ async function cleanupExpiredCache(cacheDir = FILE_CACHE_DIR) {
   try {
     const files = await readdir(cacheDir);
     for (const file of files) {
-      if (!file.endsWith(".json")) continue;
-      if (!CLEANABLE_PREFIXES.some((p) => file.startsWith(p))) continue;
+      const isCache = file.endsWith(".json") && CLEANABLE_PREFIXES.some((p) => file.startsWith(p));
+      if (!isCache && !file.endsWith(".tmp")) continue;
       const filePath = path.join(cacheDir, file);
       try {
         const fileStat = await stat2(filePath);
@@ -3044,6 +3046,51 @@ var burnRateWidget = {
   }
 };
 
+// scripts/utils/limit-history.ts
+var MINUTE_MS = 6e4;
+var LOOKBACK_MS = {
+  "5h": 30 * MINUTE_MS,
+  "7d": 24 * 60 * MINUTE_MS
+};
+var SAMPLES = 30;
+var historyFile = () => fileCachePath(`limit-history-${hashToken(getClaudeJsonPath())}.json`);
+function windowId(w) {
+  return `${w.label}@${Math.round(w.resetsAt / MINUTE_MS)}`;
+}
+async function recordUsage(windows, now) {
+  const history = (await loadFileCache(historyFile(), Infinity))?.data ?? {};
+  let changed = false;
+  for (const w of windows) {
+    const id = windowId(w);
+    const samples = history[id] ?? [];
+    const last = samples.at(-1);
+    const isDue = !last || now - last[0] >= LOOKBACK_MS[w.label] / SAMPLES && w.utilization >= last[1];
+    if (!isDue) continue;
+    const lastBefore = samples.findLastIndex(([at]) => at <= now - LOOKBACK_MS[w.label]);
+    history[id] = [...samples.slice(Math.max(0, lastBefore)), [now, w.utilization]];
+    changed = true;
+  }
+  if (changed) {
+    const open4 = Object.entries(history).filter(([id]) => Number(id.split("@")[1]) * MINUTE_MS > now);
+    await saveFileCache(historyFile(), Object.fromEntries(open4));
+  }
+  return windows.map((w) => recentRate(w, history[windowId(w)], now));
+}
+function utilizationAt(points, t) {
+  const next = points.findIndex(([at]) => at >= t);
+  if (next <= 0) return points[0][1];
+  const [fromAt, from] = points[next - 1];
+  const [toAt, to] = points[next];
+  return from + (to - from) * (t - fromAt) / (toAt - fromAt);
+}
+function recentRate(w, samples, now) {
+  const start = now - w.elapsedMs;
+  const overMs = Math.min(LOOKBACK_MS[w.label], w.elapsedMs);
+  const earlier = samples.filter(([at, used]) => at > start && at < now && used <= w.utilization);
+  const points = [[start, 0], ...earlier, [now, w.utilization]];
+  return (w.utilization - utilizationAt(points, now - overMs)) / overMs;
+}
+
 // scripts/utils/limit-window.ts
 var HOUR_MS = 36e5;
 var WINDOWS = [
@@ -3055,12 +3102,13 @@ function getWindowUsage(ctx, now) {
   return WINDOWS.flatMap(({ key, label, lengthMs }) => {
     const limit = ctx.rateLimits?.[key];
     if (!limit?.resets_at) return [];
-    const remainingMs = Date.parse(limit.resets_at) - now;
+    const resetsAt = Date.parse(limit.resets_at);
+    const remainingMs = resetsAt - now;
     if (!(remainingMs > 0)) return [];
     const { utilization } = limit;
     const elapsedMs = Math.max(0, lengthMs - remainingMs);
     const elapsedPercent = elapsedMs / lengthMs * 100;
-    return [{ label, utilization, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
+    return [{ label, utilization, resetsAt, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
   });
 }
 
@@ -3073,11 +3121,13 @@ var depletionTimeWidget = {
     const now = Date.now();
     const windows = getWindowUsage(ctx, now);
     if (windows.some((w) => w.utilization >= 100)) return null;
-    const estimates = windows.filter((w) => w.elapsedPercent >= MIN_ELAPSED_PERCENT && w.delta > 0).map((w) => ({
-      limitType: w.label,
-      // At the window's average rate so far
-      depletesAt: now + w.elapsedMs * (100 - w.utilization) / w.utilization
-    })).sort((a, b) => a.depletesAt - b.depletesAt);
+    const recentRates = await recordUsage(windows, now);
+    const estimates = windows.flatMap((w, i) => {
+      if (w.elapsedPercent < MIN_ELAPSED_PERCENT) return [];
+      const rate = Math.max(w.utilization / w.elapsedMs, recentRates[i]);
+      const depletesAt = now + (100 - w.utilization) / rate;
+      return depletesAt < w.resetsAt ? [{ limitType: w.label, depletesAt }] : [];
+    }).sort((a, b) => a.depletesAt - b.depletesAt);
     return estimates[0] ?? null;
   },
   render(data, ctx) {
@@ -4908,13 +4958,9 @@ var forecastWidget = {
 };
 
 // scripts/utils/budget.ts
-import { readFile as readFile12, mkdir as mkdir4, writeFile as writeFile4 } from "fs/promises";
-import { join as join8 } from "path";
-import { homedir as homedir3 } from "os";
-var BUDGET_DIR = join8(homedir3(), ".cache", "claude-dashboard");
-var BUDGET_FILE = join8(BUDGET_DIR, "budget.json");
+import { readFile as readFile12 } from "fs/promises";
+var BUDGET_FILE = fileCachePath("budget.json");
 var budgetCache = null;
-var dirEnsured = false;
 var pendingRecordDaily = null;
 function getToday() {
   const now = /* @__PURE__ */ new Date();
@@ -4945,11 +4991,7 @@ async function loadBudgetState() {
 }
 async function saveBudgetState(state) {
   try {
-    if (!dirEnsured) {
-      await mkdir4(BUDGET_DIR, { recursive: true });
-      dirEnsured = true;
-    }
-    await writeFile4(BUDGET_FILE, JSON.stringify(state), "utf-8");
+    await writeAtomic(BUDGET_FILE, JSON.stringify(state));
     budgetCache = state;
   } catch (error) {
     debugLog("budget", "Failed to save budget state", error);
@@ -5154,7 +5196,7 @@ var todayCostWidget = {
 
 // scripts/utils/history-parser.ts
 import { open as open3, stat as stat11 } from "fs/promises";
-import { join as join9 } from "path";
+import { join as join8 } from "path";
 var CHUNK = 16 * 1024;
 function resolvePastedText(display, pastedContents) {
   if (!pastedContents) return display;
@@ -5166,7 +5208,7 @@ function resolvePastedText(display, pastedContents) {
 var historyCache = null;
 async function getLastUserPrompt(sessionId) {
   try {
-    const historyPath = join9(getClaudeConfigDir(), "history.jsonl");
+    const historyPath = join8(getClaudeConfigDir(), "history.jsonl");
     const fileStat = await stat11(historyPath);
     if (historyCache && historyCache.path === historyPath && historyCache.fileSize === fileStat.size) {
       const cached = historyCache.results.get(sessionId);
@@ -5627,7 +5669,7 @@ function customLines(value, isWidget) {
 
 // scripts/views/shared.ts
 import { relative as relative2, isAbsolute, sep } from "path";
-import { homedir as homedir4 } from "os";
+import { homedir as homedir3 } from "os";
 function makeViewContext(ctx, transcript, now) {
   return { ctx, transcript, t: ctx.translations.paneViews, theme: getTheme(), now };
 }
@@ -5661,7 +5703,7 @@ function displayPath(path6, base) {
     const rel = relative2(base, path6);
     if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;
   }
-  const home = homedir4();
+  const home = homedir3();
   return path6.startsWith(home + sep) ? `~${path6.slice(home.length)}` : path6;
 }
 
@@ -5955,7 +5997,7 @@ function padDisplay(text, width) {
 }
 
 // scripts/utils/band-marker.ts
-import { mkdir as mkdir5, writeFile as writeFile5, unlink as unlink3, stat as stat13 } from "fs/promises";
+import { mkdir as mkdir4, writeFile as writeFile4, unlink as unlink3, stat as stat13 } from "fs/promises";
 import path5 from "path";
 var BAND_MARKER_TTL_MS = 18e4;
 var SAFE_SESSION_ID = /^[A-Za-z0-9-]{1,128}$/;
@@ -5966,8 +6008,8 @@ function bandMarkerPath(sessionId, dir = FILE_CACHE_DIR) {
 async function markBand(sessionId, dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
   if (!file) return;
-  await mkdir5(dir, { recursive: true });
-  await writeFile5(file, String(Date.now()));
+  await mkdir4(dir, { recursive: true });
+  await writeFile4(file, String(Date.now()));
 }
 async function clearBand(sessionId, dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
@@ -5991,7 +6033,7 @@ async function isBandActive(sessionId, now = Date.now(), dir = FILE_CACHE_DIR) {
 }
 
 // scripts/statusline.ts
-var CONFIG_PATH = join10(homedir5(), ".claude", "claude-dashboard.local.json");
+var CONFIG_PATH = join9(homedir4(), ".claude", "claude-dashboard.local.json");
 var configCache = null;
 async function readStdin() {
   try {

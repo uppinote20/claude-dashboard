@@ -15,10 +15,12 @@ const WINDOWS: ReadonlyArray<{ key: keyof UsageLimits; label: LimitWindowLabel; 
   { key: 'seven_day', label: '7d', lengthMs: 7 * 24 * HOUR_MS },
 ];
 
-interface WindowUsage {
+export interface WindowUsage {
   label: LimitWindowLabel;
   /** Used share of the limit in percent */
   utilization: number;
+  /** Epoch ms */
+  resetsAt: number;
   elapsedMs: number;
   /** Elapsed share of the window in percent */
   elapsedPercent: number;
@@ -36,7 +38,8 @@ export function getWindowUsage(ctx: WidgetContext, now: number): WindowUsage[] {
   return WINDOWS.flatMap(({ key, label, lengthMs }) => {
     const limit = ctx.rateLimits?.[key];
     if (!limit?.resets_at) return [];
-    const remainingMs = Date.parse(limit.resets_at) - now;
+    const resetsAt = Date.parse(limit.resets_at);
+    const remainingMs = resetsAt - now;
     // Negated so an unparsable date (NaN) is dropped too
     if (!(remainingMs > 0)) return [];
 
@@ -44,6 +47,6 @@ export function getWindowUsage(ctx: WidgetContext, now: number): WindowUsage[] {
     const elapsedMs = Math.max(0, lengthMs - remainingMs);
     const elapsedPercent = (elapsedMs / lengthMs) * 100;
     // `|| 0` turns Math.round's -0 into 0
-    return [{ label, utilization, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
+    return [{ label, utilization, resetsAt, elapsedMs, elapsedPercent, delta: Math.round(utilization - elapsedPercent) || 0 }];
   });
 }

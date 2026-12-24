@@ -119,7 +119,7 @@ Multi-provider support: z.ai/ZHIPU, Codex, Gemini, Antigravity auto-detected whe
 | | `vimMode` | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), auto-hides when vim disabled |
 | | `apiDuration` | API time as % of total session time |
 
-> ¹ Average rate over the limit window so far, so usage from other sessions counts. Hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
+> ¹ At the average rate over the limit window so far or at the rate lately (the last 30 minutes of 5h, the last day of 7d), whichever runs out first; so a sudden burst shows even while `pace` is still ⇣. Usage from other sessions counts. The recent rate needs the widget to have been on for that long. Hidden during the first 5% of a window (15 minutes of 5h, about 8 hours of 7d).
 > ² Auto-hides if `~/.codex/auth.json` not found. ³ Auto-hides if `~/.gemini/oauth_creds.json` not found — Gemini CLI personal tiers were retired 2026-06-18 in favor of Antigravity CLI (enterprise still supported). ⁴ Auto-hides if not detected via `ANTHROPIC_BASE_URL`. ⁵ Requires `"dailyBudget"` in config. ⁶ Peak = weekdays 5-11 AM PT; shows countdown to next transition. ⁷ Uses `tagPatterns` config (default `["v*"]`); auto-hides when no pattern matches a reachable tag. ⁸ Auto-hides if `~/.gemini/antigravity-cli/antigravity-oauth-token` not found.
 
 i18n: English and Korean supported (auto-detect or set via setup).

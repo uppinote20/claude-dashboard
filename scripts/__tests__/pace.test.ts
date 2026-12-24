@@ -4,19 +4,12 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { paceWidget } from '../widgets/pace.js';
-import type { UsageLimits, WidgetContext } from '../types.js';
-import { MOCK_CONFIG, MOCK_STDIN, MOCK_TRANSLATIONS, NOW, limitAt, stubSubscriptionEnv, stripAnsi } from './fixtures.js';
-
-const ctx = (limits: Partial<UsageLimits> | null): WidgetContext => ({
-  stdin: MOCK_STDIN,
-  config: MOCK_CONFIG,
-  translations: MOCK_TRANSLATIONS,
-  rateLimits: limits && { five_hour: null, seven_day: null, seven_day_sonnet: null, ...limits },
-});
+import type { UsageLimits } from '../types.js';
+import { NOW, limitAt, limitsCtx, stubSubscriptionEnv, stripAnsi } from './fixtures.js';
 
 async function render(limits: Partial<UsageLimits> | null): Promise<string | null> {
-  const data = await paceWidget.getData(ctx(limits));
-  return data && paceWidget.render(data, ctx(limits));
+  const data = await paceWidget.getData(limitsCtx(limits));
+  return data && paceWidget.render(data, limitsCtx(limits));
 }
 
 describe('paceWidget', () => {
