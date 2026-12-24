@@ -162,8 +162,12 @@ export interface PromptCacheStdin {
   expected_rebuilds?: number;
   /** Cache read tokens / all input tokens, 0..1; null while all counts are zero */
   hit_ratio?: number | null;
-  /** Likely cause of the last miss (since v2.1.260); null until the first miss */
+  /** Tokens written to the cache by the requests counted in `misses` */
+  miss_recache_tokens?: number;
+  /** Likely cause of the last miss (since v2.1.260); null until the first miss, or when unknown */
   last_miss_cause?: { causes?: string[] } | null;
+  /** What the next request re-caches once cold; null right after a compaction or clearing */
+  recache_tokens_if_cold?: number | null;
 }
 
 /**
@@ -198,6 +202,7 @@ export type WidgetId =
   | 'promptCacheState'
   | 'promptCacheHit'
   | 'promptCacheMisses'
+  | 'promptCacheDetail'
   | 'codexUsage'
   | 'geminiUsage'
   | 'geminiUsageAll'
@@ -345,6 +350,7 @@ export const PRESET_CHAR_MAP: Record<string, WidgetId> = {
   w: 'promptCacheState',
   h: 'promptCacheHit',
   x: 'promptCacheMisses',
+  d: 'promptCacheDetail',
   X: 'codexUsage',
   G: 'geminiUsage',
   '^': 'antigravityUsage',
@@ -443,6 +449,10 @@ export interface Translations {
     cache: string;
     tokenSpeedLast: string;
     cacheMiss: string;
+    /** After a token count: what the next request writes to a cold cache */
+    toRecache: string;
+    /** Labels for known `last_miss_cause` names; an unlisted one shows as its own name */
+    cacheCauses: Record<string, string>;
     toLimit: string;
     pace: string;
     draft: string;
@@ -701,6 +711,19 @@ export interface PromptCacheData {
   misses: number;
   /** When the cached prefix goes cold (epoch ms); undefined when unknown */
   expiresAt?: number;
+}
+
+/**
+ * What cache misses cost this session, and what a cold cache will cost next
+ * @invariant at least one of the token counts is above 0 (enforced in widget)
+ */
+export interface PromptCacheDetailData {
+  /** Tokens the next request re-caches; 0 while the cache is warm */
+  toRecache: number;
+  /** Tokens this session's misses wrote to the cache again */
+  missed: number;
+  /** Likely causes of the last miss, as named by Claude Code */
+  causes: string[];
 }
 
 /**
@@ -1041,6 +1064,7 @@ export type WidgetData =
   | DepletionTimeData
   | CacheHitData
   | PromptCacheData
+  | PromptCacheDetailData
   | CodexUsageData
   | GeminiUsageData
   | GeminiUsageAllData

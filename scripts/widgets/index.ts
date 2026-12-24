@@ -42,6 +42,7 @@ import {
   promptCacheStateWidget,
   promptCacheHitWidget,
   promptCacheMissesWidget,
+  promptCacheDetailWidget,
 } from './prompt-cache.js';
 import { codexUsageWidget } from './codex-usage.js';
 import { geminiUsageWidget, geminiUsageAllWidget } from './gemini-usage.js';
@@ -97,6 +98,7 @@ const widgetRegistry = new Map<WidgetId, Widget>([
   ['promptCacheState', promptCacheStateWidget],
   ['promptCacheHit', promptCacheHitWidget],
   ['promptCacheMisses', promptCacheMissesWidget],
+  ['promptCacheDetail', promptCacheDetailWidget],
   ['codexUsage', codexUsageWidget],
   ['geminiUsage', geminiUsageWidget],
   ['geminiUsageAll', geminiUsageAllWidget],

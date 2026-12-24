@@ -50,6 +50,7 @@ var PRESET_CHAR_MAP = {
   w: "promptCacheState",
   h: "promptCacheHit",
   x: "promptCacheMisses",
+  d: "promptCacheDetail",
   X: "codexUsage",
   G: "geminiUsage",
   "^": "antigravityUsage",
@@ -936,6 +937,17 @@ var en_default = {
     cache: "Cache",
     tokenSpeedLast: "last",
     cacheMiss: "miss",
+    toRecache: "to re-cache",
+    cacheCauses: {
+      tools_changed: "tools changed",
+      system_prompt_changed: "system prompt changed",
+      model_changed: "model changed",
+      effort_changed: "effort changed",
+      fast_mode_changed: "fast mode changed",
+      ttl_expired_5m: "5m expired",
+      ttl_expired_1h: "1h expired",
+      likely_server_side: "server side"
+    },
     toLimit: "to",
     pace: "Pace",
     draft: "draft",
@@ -1049,6 +1061,17 @@ var ko_default = {
     cache: "\uCE90\uC2DC",
     tokenSpeedLast: "\uCD5C\uADFC",
     cacheMiss: "miss",
+    toRecache: "\uC7AC\uCE90\uC2DC \uC608\uC815",
+    cacheCauses: {
+      tools_changed: "\uB3C4\uAD6C \uBCC0\uACBD",
+      system_prompt_changed: "\uC2DC\uC2A4\uD15C \uD504\uB86C\uD504\uD2B8 \uBCC0\uACBD",
+      model_changed: "\uBAA8\uB378 \uBCC0\uACBD",
+      effort_changed: "effort \uBCC0\uACBD",
+      fast_mode_changed: "fast \uBAA8\uB4DC \uBCC0\uACBD",
+      ttl_expired_5m: "5\uBD84 \uB9CC\uB8CC",
+      ttl_expired_1h: "1\uC2DC\uAC04 \uB9CC\uB8CC",
+      likely_server_side: "\uC11C\uBC84 \uCABD"
+    },
     toLimit: "\uD6C4",
     pace: "\uD398\uC774\uC2A4",
     draft: "\uCD08\uC548",
@@ -3113,6 +3136,30 @@ var promptCacheMissesWidget = {
   name: "Prompt Cache (Misses)",
   getData: getPromptCacheData,
   render: renderMisses
+};
+var promptCacheDetailWidget = {
+  id: "promptCacheDetail",
+  name: "Prompt Cache (Detail)",
+  async getData(ctx) {
+    const cache = ctx.stdin.prompt_cache;
+    if (!cache || cache.caching_observed === false) return null;
+    const toRecache = cache.warm ? 0 : tokenCount(cache.recache_tokens_if_cold);
+    const missed = tokenCount(cache.miss_recache_tokens);
+    if (!toRecache && !missed) return null;
+    return { toRecache, missed, causes: cache.last_miss_cause?.causes ?? [] };
+  },
+  render(data, ctx) {
+    const t = ctx.translations.widgets;
+    const parts = [];
+    if (data.toRecache) {
+      parts.push(`${ICON.snowflake} ${colorize(`${formatTokens(data.toRecache)} ${t.toRecache}`, getTheme().secondary)}`);
+    }
+    if (data.missed) {
+      const causes = data.causes.map((c) => t.cacheCauses[c] ?? c.replace(/_/g, " ")).join(", ");
+      parts.push(colorize(`${t.cacheMiss} ${formatTokens(data.missed)}${causes && ` (${causes})`}`, getTheme().warning));
+    }
+    return parts.join(" \xB7 ");
+  }
 };
 
 // scripts/utils/codex-client.ts
@@ -5397,6 +5444,7 @@ var widgetRegistry = /* @__PURE__ */ new Map([
   ["promptCacheState", promptCacheStateWidget],
   ["promptCacheHit", promptCacheHitWidget],
   ["promptCacheMisses", promptCacheMissesWidget],
+  ["promptCacheDetail", promptCacheDetailWidget],
   ["codexUsage", codexUsageWidget],
   ["geminiUsage", geminiUsageWidget],
   ["geminiUsageAll", geminiUsageAllWidget],

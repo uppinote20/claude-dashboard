@@ -43,6 +43,8 @@ export const MOCK_TRANSLATIONS: Translations = {
     offPeak: 'Off-Peak',
     tokenSpeedLast: 'last',
     cacheMiss: 'miss',
+    toRecache: 'to re-cache',
+    cacheCauses: { tools_changed: 'tools changed', ttl_expired_5m: '5m expired' },
   },
   checkUsage: {
     title: 'CLI Usage Dashboard',
