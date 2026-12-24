@@ -41,6 +41,40 @@ describe('buildStdin', () => {
     expect(s.cost).toEqual({ total_cost_usd: 1.5 });
   });
 
+  describe('with a context breakdown', () => {
+    const contextBreakdown = {
+      rawMaxTokens: 400_000,
+      totalTokens: 92_000,
+      categories: [
+        { id: 'messages', tokens: 60_000, kind: 'used' },
+        { id: 'memory_files', tokens: 32_000, kind: 'used' },
+        { id: 'skills', tokens: 0, kind: 'used' },
+        { id: 'mcp_tools_deferred', tokens: 50_000, kind: 'deferred' },
+        { id: 'autocompact_buffer', tokens: 33_000, kind: 'buffer' },
+        { id: 'free_space', tokens: 275_000, kind: 'free' },
+      ],
+    };
+
+    it('passes on what occupies the window', () => {
+      expect(buildStdin({ ...base, contextBreakdown }).context_window.breakdown).toEqual([
+        { id: 'messages', tokens: 60_000 },
+        { id: 'memory_files', tokens: 32_000 },
+      ]);
+    });
+
+    it('gives the window the statusLine measures against, without the percentage of the full one', () => {
+      const s = buildStdin({ ...base, context: { tokens: 103_000, window: 1_000_000, percent: 10 }, contextBreakdown });
+      expect(s.context_window).toMatchObject({
+        total_input_tokens: 103_000, context_window_size: 400_000, used_percentage: null, remaining_percentage: null,
+      });
+    });
+
+    it('takes the estimate before the first response', () => {
+      const s = buildStdin({ ...base, context: { window: 1_000_000 }, contextBreakdown });
+      expect(s.context_window).toMatchObject({ total_input_tokens: 92_000, context_window_size: 400_000 });
+    });
+  });
+
   it('leaves context unknown before the first response', () => {
     const s = buildStdin(base);
     expect(s.context_window.used_percentage).toBeNull();

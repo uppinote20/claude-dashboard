@@ -15,7 +15,7 @@ import en from '../../locales/en.json'
 import ko from '../../locales/ko.json'
 import { parseOutput, type Segment } from './ansi'
 import { PANE_VIEWS, resolvePaneCommand, resolveToggle, type PaneView } from './toggle'
-import { buildStdin, type ModPromptCache, type ModRateLimit, type ModSnapshot } from './stdin-builder'
+import { buildStdin, type ModContextBreakdown, type ModPromptCache, type ModRateLimit, type ModSnapshot } from './stdin-builder'
 import { isMissingExecutable, NODE_LOOKUP_SCRIPT, parseNodePath } from './node-path'
 
 const PANE = 'claude-dashboard'
@@ -81,9 +81,9 @@ async function lookUpNode($: EngineInterface): Promise<string | null> {
   }
 }
 
-async function runRenderer($: EngineInterface, env: Record<string, string>) {
+async function runRenderer($: EngineInterface, env: Record<string, string>, input = snapshot) {
   const argv = (node: string) => [node, `${$.plugin.root}/dist/index.js`]
-  const init = { stdin: JSON.stringify(buildStdin(snapshot)), env: { CLAUDE_DASHBOARD_MOD: '1', ...env }, timeoutMs: RUN_TIMEOUT_MS }
+  const init = { stdin: JSON.stringify(buildStdin(input)), env: { CLAUDE_DASHBOARD_MOD: '1', ...env }, timeoutMs: RUN_TIMEOUT_MS }
   try {
     return await $.process.run(argv(nodeCommand), init)
   } catch (err) {
@@ -96,9 +96,9 @@ async function runRenderer($: EngineInterface, env: Record<string, string>) {
   }
 }
 
-async function renderLines($: EngineInterface, env: Record<string, string>): Promise<Segment[][] | null> {
+async function renderLines($: EngineInterface, env: Record<string, string>, input = snapshot): Promise<Segment[][] | null> {
   try {
-    const run = await runRenderer($, env)
+    const run = await runRenderer($, env, input)
     if (run.exitCode !== 0) {
       $.ui.log(`${strings().renderFailed}: exit ${run.exitCode} ${run.stderr.slice(0, 200)}`)
       return null
@@ -120,9 +120,23 @@ async function canDrawBand($: EngineInterface): Promise<boolean> {
   return surfaces.some(s => BAND_SURFACES.has(s))
 }
 
+// What fills the context. 'summary' estimates locally ('full' would send token-count requests), but
+// takes 0.1s and more on a long session, so only the dashboard tab reads it. Undefined on older builds.
+async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
+  try {
+    return (await $.session.usage({ breakdown: 'summary' })).context.breakdown
+  } catch (err) {
+    $.ui.log(`${strings().renderFailed}: context breakdown: ${(err as Error).message}`, { to: 'debug' })
+    return undefined
+  }
+}
+
 async function refreshPane($: EngineInterface) {
   if (!isPaneOpen) return
-  const lines = await renderLines($, { CLAUDE_DASHBOARD_SURFACE: 'pane', CLAUDE_DASHBOARD_PANE_VIEW: paneView })
+  const contextBreakdown = paneView === 'dashboard' ? await readBreakdown($) : undefined
+  const env = { CLAUDE_DASHBOARD_SURFACE: 'pane', CLAUDE_DASHBOARD_PANE_VIEW: paneView }
+  // Not kept in the snapshot, or the band would go on drawing an old one.
+  const lines = await renderLines($, env, { ...snapshot, contextBreakdown })
   await update($, paneLines, keepOrWarn(lines))
 }
 

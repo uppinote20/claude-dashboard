@@ -50,6 +50,8 @@ export interface StdinInput {
       cache_creation_input_tokens: number;
       cache_read_input_tokens: number;
     } | null;
+    /** Used tokens by category. Not from Claude Code: only this plugin's mod adds it, for the pane */
+    breakdown?: Array<{ id?: string; tokens: number }>;
   };
   cost: {
     total_cost_usd: number;
@@ -508,6 +510,17 @@ export interface Translations {
     cost: string;
     session: string;
     usageUnavailable: string;
+  };
+  /** What fills the context, in the pane dashboard overview (scripts/views/context-composition.ts) */
+  contextParts: {
+    messages: string;
+    prompt: string;
+    tools: string;
+    mcp: string;
+    memory: string;
+    skills: string;
+    agents: string;
+    other: string;
   };
 }
 
