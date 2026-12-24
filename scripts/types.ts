@@ -20,6 +20,8 @@ export interface StdinInput {
     project_dir?: string;
     /** Directories added via /add-dir (since v2.1.77) */
     added_dirs?: string[];
+    /** Name of the linked git worktree current_dir is in; absent in the main working tree */
+    git_worktree?: string;
   };
   /** Worktree info (present only during --worktree sessions) */
   worktree?: {
@@ -124,7 +126,7 @@ export interface StdinInput {
     kind?: string;
   };
   /** Vim mode info (present only when vim mode is enabled) */
-  vim?: { mode: 'NORMAL' | 'INSERT' };
+  vim?: { mode: VimMode };
   /** Agent info (present only when running with --agent flag) */
   agent?: { name: string };
   /** Session ID for duration tracking */
@@ -986,8 +988,10 @@ export interface ApiDurationData {
  */
 export interface VimModeData {
   /** Vim mode */
-  mode: 'NORMAL' | 'INSERT';
+  mode: VimMode;
 }
+
+export type VimMode = 'NORMAL' | 'INSERT' | 'VISUAL' | 'VISUAL LINE';
 
 /**
  * Last prompt data - most recent user prompt in this session

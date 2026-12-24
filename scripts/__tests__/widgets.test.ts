@@ -98,7 +98,7 @@ import * as antigravityClient from '../utils/antigravity-client.js';
 import * as sessionUtils from '../utils/session.js';
 import * as budgetUtils from '../utils/budget.js';
 import * as transcriptParser from '../utils/transcript-parser.js';
-import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config, UsageLimits } from '../types.js';
+import type { WidgetContext, StdinInput, ModelData, ParsedTranscript, Config, UsageLimits, VimMode } from '../types.js';
 import { PRESET_CHAR_MAP } from '../types.js';
 import { MOCK_TRANSLATIONS, MOCK_CONFIG, MOCK_STDIN, NOW, limitAt, stripAnsi, stubSubscriptionEnv } from './fixtures.js';
 import { clearClaudeSettingsCacheForTest } from '../utils/claude-settings.js';
@@ -823,6 +823,20 @@ describe('widgets', () => {
 
       expect(result).toContain(ICON.tree);
       expect(result).toContain('wt:my-feature');
+    });
+
+    it('should detect a plain git worktree, preferring the worktree session name', async () => {
+      const name = async (stdin: Partial<StdinInput>) =>
+        (await projectInfoWidget.getData(createContext(stdin)))?.worktreeName;
+      const workspace = { ...MOCK_STDIN.workspace, git_worktree: 'linked' };
+
+      expect(await name({ workspace })).toBe('linked');
+      expect(await name({ workspace, worktree: { name: 'session', path: '/tmp/wt', original_cwd: '/p' } })).toBe('session');
+    });
+
+    it('should not repeat a worktree name that is also the directory name', () => {
+      const result = projectInfoWidget.render({ dirName: 'my-feature', worktreeName: 'my-feature' }, createContext());
+      expect(stripAnsi(result)).toBe(`${ICON.folder} my-feature ${ICON.tree} wt`);
     });
 
     it('should re-fetch after clearGitCacheForTest()', async () => {
@@ -3150,6 +3164,15 @@ describe('widgets', () => {
       const ctx = createContext();
       const result = vimModeWidget.render({ mode: 'INSERT' }, ctx);
       expect(result).toContain('INSERT');
+    });
+
+    it('should tell the visual modes apart from NORMAL', () => {
+      const ctx = createContext();
+      const colorOf = (mode: VimMode) => vimModeWidget.render({ mode }, ctx).split(mode)[0];
+      expect(stripAnsi(vimModeWidget.render({ mode: 'VISUAL LINE' }, ctx))).toBe('VISUAL LINE');
+      expect(colorOf('VISUAL')).toBe(colorOf('VISUAL LINE'));
+      expect(colorOf('VISUAL')).not.toBe(colorOf('NORMAL'));
+      expect(colorOf('VISUAL')).not.toBe(colorOf('INSERT'));
     });
   });
 

@@ -141,8 +141,8 @@ export const projectInfoWidget: Widget<ProjectInfoData> = {
       ? relative(projectDir, currentDir)
       : undefined;
 
-    // Worktree name (only present in --worktree sessions)
-    const worktreeName = ctx.stdin.worktree?.name || undefined;
+    // A Claude Code worktree session, else any linked worktree made with `git worktree add`
+    const worktreeName = ctx.stdin.worktree?.name || ctx.stdin.workspace.git_worktree || undefined;
 
     const { branch, dirty, ab, remoteUrl } = await getGitData(currentDir);
 
@@ -197,9 +197,10 @@ export const projectInfoWidget: Widget<ProjectInfoData> = {
       parts.push(colorize(`(${osc8Link(data.remoteUrl, branchStr)})`, theme.branch));
     }
 
-    // Worktree indicator (only in --worktree sessions)
+    // Worktree indicator; git names a worktree after its directory, so don't print that name twice
     if (data.worktreeName) {
-      parts.push(colorize(`${ICON.tree} wt:${data.worktreeName}`, theme.info));
+      const name = data.worktreeName === data.dirName ? '' : `:${data.worktreeName}`;
+      parts.push(colorize(`${ICON.tree} wt${name}`, theme.info));
     }
 
     return parts.join(' ');

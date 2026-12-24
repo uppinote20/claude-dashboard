@@ -1,5 +1,5 @@
 /**
- * Vim mode widget - displays current vim mode (NORMAL/INSERT)
+ * Vim mode widget - displays current vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE)
  * Only visible when vim mode is enabled in Claude Code.
  * @handbook 3.1-widget-interface
  * @handbook 3.3-widget-data-sources
@@ -22,7 +22,7 @@ export const vimModeWidget: Widget<VimModeData> = {
 
   render(data: VimModeData, _ctx: WidgetContext): string {
     const theme = getTheme();
-    const color = data.mode === 'INSERT' ? theme.safe : theme.dim;
+    const color = data.mode === 'INSERT' ? theme.safe : data.mode === 'NORMAL' ? theme.dim : theme.info;
     return colorize(data.mode, color);
   },
 };

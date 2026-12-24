@@ -1856,7 +1856,7 @@ var projectInfoWidget = {
     const projectDir = ctx.stdin.workspace?.project_dir;
     const dirName = basename(projectDir || currentDir);
     const subPath = projectDir && currentDir !== projectDir && currentDir.startsWith(projectDir + "/") ? relative(projectDir, currentDir) : void 0;
-    const worktreeName = ctx.stdin.worktree?.name || void 0;
+    const worktreeName = ctx.stdin.worktree?.name || ctx.stdin.workspace.git_worktree || void 0;
     const { branch, dirty, ab, remoteUrl } = await getGitData(currentDir);
     let gitBranch;
     let ahead;
@@ -1894,7 +1894,8 @@ var projectInfoWidget = {
       parts.push(colorize(`(${osc8Link(data.remoteUrl, branchStr)})`, theme.branch));
     }
     if (data.worktreeName) {
-      parts.push(colorize(`${ICON.tree} wt:${data.worktreeName}`, theme.info));
+      const name = data.worktreeName === data.dirName ? "" : `:${data.worktreeName}`;
+      parts.push(colorize(`${ICON.tree} wt${name}`, theme.info));
     }
     return parts.join(" ");
   }
@@ -5180,7 +5181,7 @@ var vimModeWidget = {
   },
   render(data, _ctx) {
     const theme = getTheme();
-    const color = data.mode === "INSERT" ? theme.safe : theme.dim;
+    const color = data.mode === "INSERT" ? theme.safe : data.mode === "NORMAL" ? theme.dim : theme.info;
     return colorize(data.mode, color);
   }
 };
