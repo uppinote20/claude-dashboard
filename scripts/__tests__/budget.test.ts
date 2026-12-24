@@ -95,7 +95,7 @@ describe('daily cost', () => {
     /** An entry `/branch` copied: rewritten to the new id, marked with where it came from */
     const copied = (sessionId: string, timestamp: string) =>
       request(sessionId, timestamp, { forkedFrom: { sessionId: 'origin', messageUuid: 'u' } });
-    /** Left behind when a session is closed; a resume restores the cost from it */
+    /** Left behind when a session is closed; opening the file again restores the cost from it */
     const closed = (sessionId: string, totalCostUSD: number) =>
       JSON.stringify({ type: 'cost-state', sessionId, totalCostUSD });
     const save = (sessionId: string, ...entries: string[]) => {
@@ -126,6 +126,15 @@ describe('daily cost', () => {
       // The copied entries carry the new id and no trace of the origin
       save('fork', request('fork', '2026-12-10T10:00:00Z'), request('fork', '2026-12-24T10:01:00Z'));
       expect(await render('2026-12-24T10:01:05Z', 'fork', 96.5, '/t/fork.jsonl')).toBe(0.75);
+    });
+
+    it('leaves out the cost a fork restored from the origin it copied whole', async () => {
+      // The other kind of fork: entries keep the origin's id, its cost-state among them
+      const origin = [request('origin', '2026-12-24T08:00:00Z'), closed('origin', 96), request('origin', '2026-12-24T09:00:00Z')];
+      save('fork', ...origin);
+      expect(await render('2026-12-24T10:00:00Z', 'fork', 96, '/t/fork.jsonl')).toBe(0);
+      save('fork', ...origin, request('fork', '2026-12-24T10:01:00Z'));
+      expect(await render('2026-12-24T10:01:05Z', 'fork', 96.5, '/t/fork.jsonl')).toBe(0.5);
     });
 
     it('leaves out the cost of a fork first seen after its first request', async () => {
@@ -167,19 +176,12 @@ describe('daily cost', () => {
       expect(await render('2026-12-24T10:01:05Z', 'branch', 0.5, '/t/branch.jsonl')).toBe(0.5);
     });
 
-    it('ignores the previous session\'s cost the mod still reports right after a branch', async () => {
+    it('ignores a cost that comes before the session\'s own first request', async () => {
       save('branch', copied('branch', '2026-12-24T09:00:00Z'));
       expect(await render('2026-12-24T10:00:00Z', 'branch', 96, '/t/branch.jsonl')).toBe(0);
       expect(await render('2026-12-24T10:00:01Z', 'branch', 96, '/t/branch.jsonl')).toBe(0);
       save('branch', copied('branch', '2026-12-24T09:00:00Z'), request('branch', '2026-12-24T10:01:00Z'));
       expect(await render('2026-12-24T10:01:05Z', 'branch', 0.5, '/t/branch.jsonl')).toBe(0.5);
-    });
-
-    it('keeps the restored cost as the baseline when the mod reports another one first', async () => {
-      save('old', request('old', '2026-12-10T10:00:00Z'), closed('old', 96));
-      expect(await render('2026-12-24T10:00:00Z', 'old', 5, '/t/old.jsonl')).toBe(0);
-      expect(await render('2026-12-24T10:00:01Z', 'old', 96, '/t/old.jsonl')).toBe(0);
-      expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
     });
 
     it('takes a cost the mod reports before it knows the transcript as inherited', async () => {

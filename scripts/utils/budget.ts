@@ -133,7 +133,7 @@ async function recordCostAndGetDailyImpl(
   if (isNew && sessionCost <= 0) return state.dailyTotal;
 
   const lastSeen = isNew
-    ? await getInheritedCost(sessionId, sessionCost, transcriptPath)
+    ? await getInheritedCost(sessionCost, transcriptPath)
     : state.sessions[sessionId];
   if (lastSeen === null) return state.dailyTotal;
 
@@ -146,7 +146,7 @@ async function recordCostAndGetDailyImpl(
   state.dailyTotal += delta;
   // Re-inserted, so key order is by last spending: a new day keeps the newest sessions
   delete state.sessions[sessionId];
-  state.sessions[sessionId] = Math.max(sessionCost, lastSeen);
+  state.sessions[sessionId] = sessionCost;
 
   // Save asynchronously (don't block rendering)
   saveBudgetState(state).catch(() => {});

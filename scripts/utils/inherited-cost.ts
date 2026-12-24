@@ -14,11 +14,13 @@ import { isErrnoException } from './session.js';
 
 interface Entry {
   type?: string;
-  sessionId?: string;
   timestamp?: string;
-  /** On every entry `/branch` copied; `--fork-session` leaves no mark on the ones it copies */
+  /** On every entry `/branch` copied; a fork leaves no such mark on the ones it copies */
   forkedFrom?: unknown;
-  /** Of a `cost-state`, written when the session closes and restored when it is resumed */
+  /**
+   * Of a `cost-state`, written when a session closes and restored when its transcript is opened
+   * again. Some forks copy the origin's along with its id, so the id does not matter.
+   */
   totalCostUSD?: number;
 }
 
@@ -31,14 +33,13 @@ function parseEntry(line: string): Entry | null {
 }
 
 /**
- * The part of `cost` a session seen for the first time did not spend today, or null while the
- * session has made no request: right after a switch the mod still reports the previous session's
- * cost under the new id, so such a figure must not even be kept as a baseline.
+ * The part of `cost` a session seen for the first time did not spend today, or null while its
+ * transcript shows no request of its own. Then the cost is not its own or the transcript lags
+ * behind, so the figure is no baseline either: ask again on the next render.
  *
  * Reads the whole transcript, so call it only for a session that is not tracked yet.
  */
 export async function getInheritedCost(
-  sessionId: string,
   cost: number,
   transcriptPath: string | undefined,
 ): Promise<number | null> {
@@ -67,7 +68,7 @@ export async function getInheritedCost(
     if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
 
     const entry = parseEntry(line);
-    if (entry?.type === 'cost-state' && entry.sessionId === sessionId && typeof entry.totalCostUSD === 'number') {
+    if (entry?.type === 'cost-state' && typeof entry.totalCostUSD === 'number') {
       restored = entry.totalCostUSD;
       spentBeforeToday = false;
     } else if (entry?.type === 'assistant' && !entry.forkedFrom) {
@@ -78,5 +79,5 @@ export async function getInheritedCost(
 
   if (!hasRequest) return null;
   // Spending on both sides of midnight cannot be told apart, so none of it counts
-  return spentBeforeToday ? Math.max(cost, restored) : restored;
+  return spentBeforeToday ? cost : restored;
 }

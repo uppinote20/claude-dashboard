@@ -5022,7 +5022,7 @@ function parseEntry(line) {
     return null;
   }
 }
-async function getInheritedCost(sessionId, cost, transcriptPath) {
+async function getInheritedCost(cost, transcriptPath) {
   if (!transcriptPath) {
     return resolveRenderMode(process.env).fromMod ? cost : 0;
   }
@@ -5041,7 +5041,7 @@ async function getInheritedCost(sessionId, cost, transcriptPath) {
   for (const line of transcript.split("\n")) {
     if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
     const entry = parseEntry(line);
-    if (entry?.type === "cost-state" && entry.sessionId === sessionId && typeof entry.totalCostUSD === "number") {
+    if (entry?.type === "cost-state" && typeof entry.totalCostUSD === "number") {
       restored = entry.totalCostUSD;
       spentBeforeToday = false;
     } else if (entry?.type === "assistant" && !entry.forkedFrom) {
@@ -5050,7 +5050,7 @@ async function getInheritedCost(sessionId, cost, transcriptPath) {
     }
   }
   if (!hasRequest) return null;
-  return spentBeforeToday ? Math.max(cost, restored) : restored;
+  return spentBeforeToday ? cost : restored;
 }
 
 // scripts/utils/budget.ts
@@ -5105,13 +5105,13 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath)
   const state = await loadBudgetState();
   const isNew = !(sessionId in state.sessions);
   if (isNew && sessionCost <= 0) return state.dailyTotal;
-  const lastSeen = isNew ? await getInheritedCost(sessionId, sessionCost, transcriptPath) : state.sessions[sessionId];
+  const lastSeen = isNew ? await getInheritedCost(sessionCost, transcriptPath) : state.sessions[sessionId];
   if (lastSeen === null) return state.dailyTotal;
   const delta = Math.max(0, sessionCost - lastSeen);
   if (delta === 0 && !isNew) return state.dailyTotal;
   state.dailyTotal += delta;
   delete state.sessions[sessionId];
-  state.sessions[sessionId] = Math.max(sessionCost, lastSeen);
+  state.sessions[sessionId] = sessionCost;
   saveBudgetState(state).catch(() => {
   });
   return state.dailyTotal;
