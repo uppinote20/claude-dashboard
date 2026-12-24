@@ -196,7 +196,9 @@ export async function renderWidget(
 }
 
 /**
- * Render data already fetched with loadWidgetData (lets a caller inspect it first)
+ * Render data already fetched with loadWidgetData (lets a caller inspect it first).
+ * The output is always one row: text from the model or the user can hold line breaks, and the
+ * layout counts rows.
  */
 export function renderLoadedWidget(
   widgetId: WidgetId,
@@ -204,7 +206,8 @@ export function renderLoadedWidget(
   ctx: WidgetContext
 ): WidgetRenderResult | null {
   try {
-    return { id: widgetId, output: loaded.widget.render(loaded.data, ctx) };
+    const output = loaded.widget.render(loaded.data, ctx).replace(/\s*\n\s*/g, ' ');
+    return { id: widgetId, output };
   } catch (error) {
     debugLog('widget', `Widget '${widgetId}' failed`, error);
     return null;

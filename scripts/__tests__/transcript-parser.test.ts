@@ -833,6 +833,12 @@ describe('transcript-parser', () => {
       expect(extractToolTarget('Grep', { pattern: 'TODO' })).toBe('TODO');
     });
 
+    it('should keep a multi-line command or pattern on one line', async () => {
+      const { extractToolTarget } = await import('../utils/transcript-parser.js');
+      expect(extractToolTarget('Bash', { command: "python3 - <<'EOF'\nprint(1)\nEOF" })).toBe("python3 - <<'EOF' print(1…");
+      expect(extractToolTarget('Grep', { pattern: 'a\n  b' })).toBe('a b');
+    });
+
     it('should truncate long pattern for Glob', async () => {
       const { extractToolTarget } = await import('../utils/transcript-parser.js');
       const result = extractToolTarget('Glob', { pattern: 'this-is-a-very-long-pattern-string' });

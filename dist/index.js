@@ -2683,9 +2683,9 @@ function extractToolTarget(name, input) {
       return typeof inp.notebook_path === "string" ? basename2(inp.notebook_path) : void 0;
     case "Glob":
     case "Grep":
-      return typeof inp.pattern === "string" ? truncate(inp.pattern, 20) : void 0;
+      return typeof inp.pattern === "string" ? oneLine(inp.pattern, 20) : void 0;
     case "Bash":
-      return typeof inp.command === "string" ? truncate(inp.command, 25) : void 0;
+      return typeof inp.command === "string" ? oneLine(inp.command, 25) : void 0;
     default:
       return void 0;
   }
@@ -5505,7 +5505,8 @@ async function renderWidget(widgetId, ctx) {
 }
 function renderLoadedWidget(widgetId, loaded, ctx) {
   try {
-    return { id: widgetId, output: loaded.widget.render(loaded.data, ctx) };
+    const output = loaded.widget.render(loaded.data, ctx).replace(/\s*\n\s*/g, " ");
+    return { id: widgetId, output };
   } catch (error) {
     debugLog("widget", `Widget '${widgetId}' failed`, error);
     return null;
