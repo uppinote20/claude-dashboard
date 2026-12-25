@@ -17,14 +17,7 @@ export const todayCostWidget: Widget<TodayCostData> = {
   name: 'Today Cost',
 
   async getData(ctx: WidgetContext): Promise<TodayCostData | null> {
-    const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
-    const sessionId = ctx.stdin.session_id || 'default';
-    const dailyTotal = await recordCostAndGetDaily(
-      sessionId,
-      sessionCost,
-      ctx.stdin.transcript_path,
-      ctx.stdin.cost?.total_duration_ms,
-    );
+    const dailyTotal = await recordCostAndGetDaily(ctx.stdin);
 
     if (dailyTotal <= 0) return null;
 

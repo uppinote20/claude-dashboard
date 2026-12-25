@@ -2688,27 +2688,13 @@ describe('widgets', () => {
       expect(data).toBeNull();
     });
 
-    it('should pass session_id, cost, transcript and duration to recordCostAndGetDaily', async () => {
-      const mockRecord = vi.spyOn(budgetUtils, 'recordCostAndGetDaily').mockResolvedValue(1.0);
-
-      const ctx = createContext({
-        session_id: 'test-session-456',
-        cost: { total_cost_usd: 0.75, total_duration_ms: 60_000 },
-        transcript_path: '/tmp/test-session-456.jsonl',
-      });
-      await todayCostWidget.getData(ctx);
-
-      expect(mockRecord).toHaveBeenCalledWith('test-session-456', 0.75, '/tmp/test-session-456.jsonl', 60_000);
-    });
-
-    it('should use default session_id when not provided', async () => {
+    it('should record the cost stdin carries', async () => {
       const mockRecord = vi.spyOn(budgetUtils, 'recordCostAndGetDaily').mockResolvedValue(1.0);
 
       const ctx = createContext();
-      ctx.stdin.session_id = undefined;
       await todayCostWidget.getData(ctx);
 
-      expect(mockRecord).toHaveBeenCalledWith('default', 0.75, undefined, undefined);
+      expect(mockRecord).toHaveBeenCalledWith(ctx.stdin);
     });
 
     it('should render daily total with Today label', () => {

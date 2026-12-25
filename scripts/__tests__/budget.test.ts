@@ -33,7 +33,11 @@ async function render(
   vi.stubGlobal('performance', { timeOrigin: Date.parse(instant) });
   vi.resetModules();
   const { recordCostAndGetDaily } = await import('../utils/budget.js');
-  return recordCostAndGetDaily(sessionId, cost, transcriptPath, durationMs);
+  return recordCostAndGetDaily({
+    session_id: sessionId,
+    cost: { total_cost_usd: cost, total_duration_ms: durationMs },
+    transcript_path: transcriptPath,
+  });
 }
 
 describe('daily cost', () => {
@@ -71,6 +75,13 @@ describe('daily cost', () => {
     expect(await render('2026-12-24T09:01:00+09:00', 'a', 3.5)).toBe(0.5);
     expect(await render('2026-12-25T09:00:00+09:00', 'b', 1)).toBe(1);
     expect(await render('2026-12-25T09:05:00+09:00', 'a', 4)).toBe(1.5);
+  });
+
+  it('goes by one name for a session without an id', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    expect(await render('2026-12-23T10:00:00Z', '', 1)).toBe(1);
+    expect(await render('2026-12-23T10:01:00Z', '', 1.5)).toBe(1.5);
+    expect(JSON.parse(file).sessions).toEqual({ default: 1.5 });
   });
 
   it('keeps the newest 1000 sessions over a day change', async () => {
@@ -254,15 +265,10 @@ describe('daily cost', () => {
     it.each([
       ['at once', 0],
       ['by a process slow to start', 8000],
+      ['too late to tell it from a restart', 60_000],
     ])('adds nothing for a render that comes out of order, %s', async (_, lateMs) => {
       expect(await at('10:00:05', '09:00:00', 50)).toBe(50);
       expect(await at('10:00:04', '09:00:00', 49, lateMs)).toBe(50);
-      expect(await at('10:01:00', '09:00:00', 50.5)).toBe(50.5);
-    });
-
-    it('adds nothing for a render that comes too late to tell it from a restart', async () => {
-      expect(await at('10:00:05', '09:00:00', 50)).toBe(50);
-      expect(await at('10:00:04', '09:00:00', 49, 60_000)).toBe(50);
       expect(await at('10:02:00', '09:00:00', 50.5)).toBe(50.5);
     });
 
@@ -289,6 +295,28 @@ describe('daily cost', () => {
       expect(await at('11:00:00', '10:00:00', 50.25)).toBe(50.25);
       expect(await at('10:00:00', '09:00:00', 50)).toBe(50.25);
       expect(await at('11:01:00', '10:00:00', 50.5)).toBe(50.5);
+    });
+
+    it('adds nothing for late renders of a process closed before the session was opened again', async () => {
+      expect(await at('09:30:00', '09:00:00', 40)).toBe(40);
+      expect(await at('10:00:00', '09:00:00', 50)).toBe(50);
+      expect(await at('10:05:00', '09:04:00', 50)).toBe(50);
+      expect(await at('09:30:00', '09:00:00', 40)).toBe(50);
+      expect(await at('09:45:00', '09:00:00', 45)).toBe(50);
+      expect(await at('10:06:00', '09:04:00', 50.5)).toBe(50.5);
+    });
+
+    it('counts the last request before a close once when its render comes after the session is opened again', async () => {
+      expect(await at('09:30:00', '09:00:00', 40)).toBe(40);
+      expect(await at('10:05:00', '09:04:00', 50)).toBe(50);
+      expect(await at('10:00:00', '09:00:00', 50)).toBe(50);
+    });
+
+    it('lets the mod go on counting a session closed and opened again', async () => {
+      expect(await at('10:00:00', '09:00:00', 50)).toBe(50);
+      expect(await at('10:05:00', '09:04:00', 50)).toBe(50);
+      expect(await mod('10:06:00', '09:00:00', 50.5)).toBe(50.5);
+      expect(await at('10:06:00', '09:04:00', 50.5)).toBe(50.5);
     });
 
     it('does not take a resumed cost for one that grew from an earlier, lower count', async () => {

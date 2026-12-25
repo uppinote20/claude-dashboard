@@ -5111,9 +5111,14 @@ async function saveBudgetState(state) {
     debugLog("budget", "Failed to save budget state", error);
   }
 }
-async function recordCostAndGetDaily(sessionId, sessionCost, transcriptPath, durationMs) {
+async function recordCostAndGetDaily(stdin) {
   if (pendingRecordDaily) return pendingRecordDaily;
-  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath, countStart(durationMs));
+  pendingRecordDaily = recordCostAndGetDailyImpl(
+    stdin.session_id || "default",
+    stdin.cost?.total_cost_usd ?? 0,
+    stdin.transcript_path,
+    countStart(stdin.cost?.total_duration_ms)
+  );
   try {
     return await pendingRecordDaily;
   } finally {
@@ -5124,16 +5129,16 @@ function countStart(durationMs) {
   if (durationMs === void 0 || resolveRenderMode(process.env).fromMod) return void 0;
   return Math.round(performance.timeOrigin - durationMs);
 }
-function isSameStart(known, start) {
-  return known !== void 0 && Math.abs(known - start) < SAME_START_MS;
+function highestCount(state, keys) {
+  return keys.reduce((a, b) => state.sessions[b] >= state.sessions[a] ? b : a);
 }
 function findCount(state, keys, sessionId, sessionCost, start) {
-  if (start === void 0) return keys.length === 1 ? keys[0] : null;
-  const same = keys.find((key) => isSameStart(state.starts?.[key], start));
+  const highest = highestCount(state, keys);
+  if (start === void 0) return highest === keys[keys.length - 1] ? highest : null;
+  const same = keys.find((key) => Math.abs((state.starts?.[key] ?? NaN) - start) < SAME_START_MS);
   if (same) return same;
-  const highest = keys.reduce((a, b) => state.sessions[b] > state.sessions[a] ? b : a);
-  if (sessionCost >= state.sessions[highest]) return highest;
-  return state.starts?.[highest] === void 0 ? null : `${sessionId}@${start}`;
+  if (state.starts?.[highest] === void 0) return sessionCost >= state.sessions[highest] ? highest : null;
+  return `${sessionId}@${start}`;
 }
 async function recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath, start) {
   const state = await loadBudgetState();
@@ -5142,10 +5147,17 @@ async function recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath,
   if (!isTracked && sessionCost <= 0) return state.dailyTotal;
   const key = isTracked ? findCount(state, keys, sessionId, sessionCost, start) : sessionId;
   if (key === null) return state.dailyTotal;
-  const lastSeen = state.sessions[key] ?? (isTracked ? sessionCost : await getInheritedCost(sessionCost, transcriptPath));
+  let lastSeen = state.sessions[key];
+  if (!isTracked) {
+    lastSeen = await getInheritedCost(sessionCost, transcriptPath);
+  } else if (lastSeen === void 0) {
+    const highest = highestCount(state, keys);
+    lastSeen = state.sessions[highest];
+    state.sessions[highest] = Math.max(lastSeen, sessionCost);
+  }
   if (lastSeen === null) return state.dailyTotal;
   const delta = Math.max(0, sessionCost - lastSeen);
-  const isNewStart = start !== void 0 && !isSameStart(state.starts?.[key], start);
+  const isNewStart = start !== void 0 && state.starts?.[key] === void 0;
   if (delta === 0 && key in state.sessions && !isNewStart) return state.dailyTotal;
   state.dailyTotal += delta;
   delete state.sessions[key];
@@ -5165,14 +5177,7 @@ var budgetWidget = {
   async getData(ctx) {
     const { dailyBudget } = ctx.config;
     if (!dailyBudget || dailyBudget <= 0) return null;
-    const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
-    const sessionId = ctx.stdin.session_id || "default";
-    const dailyTotal = await recordCostAndGetDaily(
-      sessionId,
-      sessionCost,
-      ctx.stdin.transcript_path,
-      ctx.stdin.cost?.total_duration_ms
-    );
+    const dailyTotal = await recordCostAndGetDaily(ctx.stdin);
     return {
       dailyTotal,
       dailyBudget,
@@ -5321,14 +5326,7 @@ var todayCostWidget = {
   id: "todayCost",
   name: "Today Cost",
   async getData(ctx) {
-    const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
-    const sessionId = ctx.stdin.session_id || "default";
-    const dailyTotal = await recordCostAndGetDaily(
-      sessionId,
-      sessionCost,
-      ctx.stdin.transcript_path,
-      ctx.stdin.cost?.total_duration_ms
-    );
+    const dailyTotal = await recordCostAndGetDaily(ctx.stdin);
     if (dailyTotal <= 0) return null;
     return { dailyTotal };
   },
@@ -6249,12 +6247,7 @@ async function main() {
     await markBand(renderMode.markSession);
   } else if (!renderMode.fromMod && stdin.session_id && await isBandActive(stdin.session_id)) {
     console.log("");
-    await recordCostAndGetDaily(
-      stdin.session_id,
-      stdin.cost?.total_cost_usd ?? 0,
-      stdin.transcript_path,
-      stdin.cost?.total_duration_ms
-    );
+    await recordCostAndGetDaily(stdin);
     return;
   }
   const isWidget = (id) => getWidget(id) !== void 0;

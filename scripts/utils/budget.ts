@@ -18,6 +18,7 @@
  */
 
 import { readFile } from 'fs/promises';
+import type { StdinInput } from '../types.js';
 import { debugLog } from './debug.js';
 import { fileCachePath, writeAtomic } from './file-cache.js';
 import { getInheritedCost } from './inherited-cost.js';
@@ -121,22 +122,22 @@ async function saveBudgetState(state: BudgetState): Promise<void> {
  * Record session cost and return current daily total.
  * Uses delta tracking to prevent double-counting.
  *
- * @param sessionId - Current session identifier
- * @param sessionCost - Total cost for this session so far
- * @param transcriptPath - The session's transcript, to tell a cost it started with from its own
- * @param durationMs - Session duration reported with the cost, to tell a restarted count
+ * @param stdin - What this render was given about the session: its id, the cost and duration so far,
+ *   and the transcript, to tell a cost it started with from its own
  * @returns Current daily total cost
  */
 export async function recordCostAndGetDaily(
-  sessionId: string,
-  sessionCost: number,
-  transcriptPath?: string,
-  durationMs?: number,
+  stdin: Pick<StdinInput, 'session_id' | 'cost' | 'transcript_path'>,
 ): Promise<number> {
-  // Deduplicate concurrent calls (budget + todayCost widgets render in same Promise.all).
-  // Assumes all concurrent callers in a single render cycle pass the same arguments.
+  // Deduplicate concurrent calls (budget + todayCost widgets render in same Promise.all),
+  // which all pass the stdin of the one render.
   if (pendingRecordDaily) return pendingRecordDaily;
-  pendingRecordDaily = recordCostAndGetDailyImpl(sessionId, sessionCost, transcriptPath, countStart(durationMs));
+  pendingRecordDaily = recordCostAndGetDailyImpl(
+    stdin.session_id || 'default',
+    stdin.cost?.total_cost_usd ?? 0,
+    stdin.transcript_path,
+    countStart(stdin.cost?.total_duration_ms),
+  );
   try {
     return await pendingRecordDaily;
   } finally {
@@ -154,8 +155,9 @@ function countStart(durationMs: number | undefined): number | undefined {
   return Math.round(performance.timeOrigin - durationMs);
 }
 
-function isSameStart(known: number | undefined, start: number): boolean {
-  return known !== undefined && Math.abs(known - start) < SAME_START_MS;
+/** The count with the highest cost, of equal ones the last to spend */
+function highestCount(state: BudgetState, keys: string[]): string {
+  return keys.reduce((a, b) => (state.sessions[b] >= state.sessions[a] ? b : a));
 }
 
 /**
@@ -169,17 +171,17 @@ function findCount(
   sessionCost: number,
   start: number | undefined,
 ): string | null {
-  if (start === undefined) return keys.length === 1 ? keys[0] : null;
+  const highest = highestCount(state, keys);
+  // Without a start, only clear while the count that spent last has not fallen behind another
+  if (start === undefined) return highest === keys[keys.length - 1] ? highest : null;
 
-  const same = keys.find((key) => isSameStart(state.starts?.[key], start));
+  const same = keys.find((key) => Math.abs((state.starts?.[key] ?? NaN) - start) < SAME_START_MS);
   if (same) return same;
 
-  // Closed and opened again, a session goes on from a cost no lower than any seen
-  const highest = keys.reduce((a, b) => (state.sessions[b] > state.sessions[a] ? b : a));
-  if (sessionCost >= state.sessions[highest]) return highest;
+  // Nothing to compare with yet: a lower cost may just be late
+  if (state.starts?.[highest] === undefined) return sessionCost >= state.sessions[highest] ? highest : null;
 
-  // Started over, or late by more than SAME_START_MS. Without a start to compare, maybe just late.
-  return state.starts?.[highest] === undefined ? null : `${sessionId}@${start}`;
+  return `${sessionId}@${start}`;
 }
 
 async function recordCostAndGetDailyImpl(
@@ -199,13 +201,22 @@ async function recordCostAndGetDailyImpl(
   const key = isTracked ? findCount(state, keys, sessionId, sessionCost, start) : sessionId;
   if (key === null) return state.dailyTotal;
 
-  // A tracked session's new count adds nothing yet: it renders on opening, before it spends, and a
-  // render too late to be told from one must not add the whole cost again.
-  const lastSeen = state.sessions[key] ?? (isTracked ? sessionCost : await getInheritedCost(sessionCost, transcriptPath));
+  let lastSeen: number | null = state.sessions[key];
+  if (!isTracked) {
+    lastSeen = await getInheritedCost(sessionCost, transcriptPath);
+  } else if (lastSeen === undefined) {
+    // Closed and opened again, a session goes on from a cost no lower than any seen: only the rest is
+    // new, and the closed count has spent it too, should a render of it still come. From a lower cost
+    // it started over and adds nothing yet: it renders on opening, before it spends, and a render too
+    // late to be told from one must not add the whole cost again.
+    const highest = highestCount(state, keys);
+    lastSeen = state.sessions[highest];
+    state.sessions[highest] = Math.max(lastSeen, sessionCost);
+  }
   if (lastSeen === null) return state.dailyTotal;
 
   const delta = Math.max(0, sessionCost - lastSeen);
-  const isNewStart = start !== undefined && !isSameStart(state.starts?.[key], start);
+  const isNewStart = start !== undefined && state.starts?.[key] === undefined;
 
   // Skip save when nothing changed. A new count is saved even so: what told its inherited
   // cost apart (a fork has no transcript yet) is gone by the next render.

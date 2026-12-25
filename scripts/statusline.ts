@@ -165,12 +165,7 @@ async function main(): Promise<void> {
     // The mod band is drawing this session's dashboard above the prompt.
     console.log('');
     // Yet only this render can tell a cost that started over from a late one.
-    await recordCostAndGetDaily(
-      stdin.session_id,
-      stdin.cost?.total_cost_usd ?? 0,
-      stdin.transcript_path,
-      stdin.cost?.total_duration_ms,
-    );
+    await recordCostAndGetDaily(stdin);
     return;
   }
 
