@@ -146,6 +146,51 @@ describe('transcript-parser', () => {
       expect(result).not.toBeNull();
       expect(result?.sessionName).toBeUndefined();
     });
+
+    it('shares one in-flight parse across concurrent callers', async () => {
+      await writeTranscript([
+        { type: 'user', timestamp: '2024-01-01T00:00:00Z', message: { content: 'hello' } },
+        { type: 'assistant', timestamp: '2024-01-01T00:00:01Z', message: { content: [] } },
+      ]);
+
+      const { parseTranscript } = await import('../utils/transcript-parser.js');
+      const [first, second, third] = await Promise.all([
+        parseTranscript(TEST_FILE),
+        parseTranscript(TEST_FILE),
+        parseTranscript(TEST_FILE),
+      ]);
+
+      expect(first).not.toBeNull();
+      expect(second).toBe(first);
+      expect(third).toBe(first);
+    });
+
+    it('parses appended data after the shared parse settles', async () => {
+      await writeTranscript([
+        { type: 'user', timestamp: '2024-01-01T00:00:00Z', message: { content: 'hello' } },
+      ]);
+
+      const { parseTranscript } = await import('../utils/transcript-parser.js');
+      const [first, second] = await Promise.all([parseTranscript(TEST_FILE), parseTranscript(TEST_FILE)]);
+      expect(second).toBe(first);
+      expect(first!.toolUses.size).toBe(0);
+
+      await appendFile(
+        TEST_FILE,
+        JSON.stringify({
+          type: 'assistant',
+          timestamp: '2024-01-01T00:00:03Z',
+          message: {
+            content: [{ type: 'tool_use', id: 'tool-new', name: 'Read', input: { file_path: '/a/b.ts' } }],
+          },
+        }) + '\n'
+      );
+      const next = await parseTranscript(TEST_FILE);
+
+      expect(next).toBe(first);
+      expect(next!.toolUses.size).toBe(1);
+      expect(next!.toolUses.has('tool-new')).toBe(true);
+    });
   });
 
   describe('getRunningTools', () => {

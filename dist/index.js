@@ -2261,6 +2261,7 @@ var sessionDurationWidget = {
 import { open as open2, readFile as readFile7, stat as stat6 } from "fs/promises";
 import { basename as basename2 } from "path";
 var cachedTranscript = null;
+var pendingTranscripts = /* @__PURE__ */ new Map();
 var SUBAGENT_TRANSCRIPT_RE = /[\\/]subagents[\\/]agent-[^\\/]+\.jsonl$/;
 var HEAD_BYTES = 1024;
 function createParsedTranscript() {
@@ -2700,7 +2701,14 @@ async function isResumable(state, fileSize) {
   if (state.size === 0 || state.size === fileSize) return true;
   return state.head === await readHead2(state.path, state.size);
 }
-async function parseTranscript(transcriptPath) {
+function parseTranscript(transcriptPath) {
+  const pending = pendingTranscripts.get(transcriptPath);
+  if (pending) return pending;
+  const parse = parseTranscriptFile(transcriptPath).finally(() => pendingTranscripts.delete(transcriptPath));
+  pendingTranscripts.set(transcriptPath, parse);
+  return parse;
+}
+async function parseTranscriptFile(transcriptPath) {
   try {
     const fileSize = (await stat6(transcriptPath)).size;
     let state = cachedTranscript?.path === transcriptPath ? cachedTranscript : await loadPersistedState(transcriptPath);
