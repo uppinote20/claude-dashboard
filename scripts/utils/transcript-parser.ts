@@ -54,6 +54,14 @@ interface TranscriptState {
 let cachedTranscript: TranscriptState | null = null;
 
 /**
+ * In-flight parses keyed by transcript path. Several widgets can ask for the same
+ * transcript before the first parse finishes — cachedTranscript is only assigned at
+ * the end — so concurrent callers share one promise instead of parsing it from scratch
+ * each. Settled entries are removed so later calls still read appended data.
+ */
+const pendingTranscripts = new Map<string, Promise<ParsedTranscript | null>>();
+
+/**
  * A subagent's own transcript (`<session>/subagents/agent-<id>.jsonl`): every record there is
  * marked isSidechain, yet it is that file's main thread. Read from the path so a caller can
  * never parse one file both ways under the same persisted state. Either separator: POSIX `/`
@@ -758,8 +766,22 @@ async function isResumable(state: TranscriptState, fileSize: number): Promise<bo
  * Parse transcript JSONL file
  * Uses incremental parsing: only reads new bytes since last parse. State comes from
  * this process first, then from the persisted file cache, else a full parse.
+ * Concurrent calls for the same path share one in-flight parse.
  */
-export async function parseTranscript(transcriptPath: string): Promise<ParsedTranscript | null> {
+export function parseTranscript(transcriptPath: string): Promise<ParsedTranscript | null> {
+  const pending = pendingTranscripts.get(transcriptPath);
+  if (pending) return pending;
+
+  const parse = parseTranscriptFile(transcriptPath);
+  pendingTranscripts.set(transcriptPath, parse);
+  const clearPending = (): void => {
+    if (pendingTranscripts.get(transcriptPath) === parse) pendingTranscripts.delete(transcriptPath);
+  };
+  void parse.then(clearPending, clearPending);
+  return parse;
+}
+
+async function parseTranscriptFile(transcriptPath: string): Promise<ParsedTranscript | null> {
   try {
     const fileSize = (await stat(transcriptPath)).size;
 
