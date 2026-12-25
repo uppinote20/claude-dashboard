@@ -436,6 +436,29 @@ function buildStdin(s, now = Date.now()) {
   return stdin;
 }
 
+// scripts/mod/band-window.ts
+var BandWindowCache = class {
+  #entry = null;
+  /**
+   * The cached window for this session and model, reading it through `readWindow` when needed.
+   * Before the first measured context (`hasMeasuredContext` false) the window may still be the model's
+   * full one, so nothing is read or cached then and the caller falls back to the snapshot. A failed or
+   * empty read is not cached either: the caller falls back now and the next tick may retry.
+   */
+  async windowFor(key, hasMeasuredContext, readWindow) {
+    const entry = this.#entry;
+    if (entry && entry.sessionId === key.sessionId && entry.model === key.model) return entry.window;
+    if (!hasMeasuredContext) return void 0;
+    const window = await readWindow();
+    if (window === void 0 || window <= 0) return void 0;
+    this.#entry = { sessionId: key.sessionId, model: key.model, window };
+    return window;
+  }
+  reset() {
+    this.#entry = null;
+  }
+};
+
 // scripts/mod/node-path.ts
 var NODE_LOOKUP_SCRIPT = `
 tried=
@@ -492,6 +515,7 @@ function strings() {
   return cachedStrings;
 }
 var snapshot = { sessionId: "", model: "", cwd: "", rateLimits: [] };
+var bandWindow = new BandWindowCache();
 var isPaneOpen = false;
 var paneView = "dashboard";
 var isBandOn = false;
@@ -552,6 +576,14 @@ async function readBreakdown($) {
     return void 0;
   }
 }
+async function bandBreakdown($) {
+  const rawMaxTokens = await bandWindow.windowFor(
+    { sessionId: snapshot.sessionId, model: snapshot.model },
+    (snapshot.context?.tokens ?? 0) > 0,
+    async () => (await readBreakdown($))?.rawMaxTokens
+  );
+  return rawMaxTokens === void 0 ? void 0 : { rawMaxTokens, totalTokens: snapshot.context?.tokens ?? 0, categories: [] };
+}
 async function refreshPane($) {
   if (!isPaneOpen) return;
   const contextBreakdown = paneView === "dashboard" ? await readBreakdown($) : void 0;
@@ -560,7 +592,8 @@ async function refreshPane($) {
   await update($, paneLines, keepOrWarn(lines));
 }
 async function runBand($) {
-  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId });
+  const contextBreakdown = await bandBreakdown($);
+  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId }, { ...snapshot, contextBreakdown });
   await update($, bandLines, keepOrWarn(lines));
 }
 async function refreshBand($) {
@@ -680,6 +713,7 @@ async function switchSession($, sessionId) {
   const wasBandOn = isBandOn || bandCarriesOver;
   bandCarriesOver = false;
   if (isBandOn) await stopBand($);
+  bandWindow.reset();
   snapshot.sessionId = sessionId;
   snapshot.effort = void 0;
   snapshot.costUsd = void 0;

@@ -16,6 +16,7 @@ import ko from '../../locales/ko.json'
 import { parseOutput, type Segment } from './ansi'
 import { PANE_VIEWS, resolvePaneCommand, resolveToggle, type PaneView } from './toggle'
 import { buildStdin, type ModContextBreakdown, type ModPromptCache, type ModRateLimit, type ModSnapshot } from './stdin-builder'
+import { BandWindowCache } from './band-window'
 import { isMissingExecutable, NODE_LOOKUP_SCRIPT, parseNodePath } from './node-path'
 
 const PANE = 'claude-dashboard'
@@ -55,6 +56,8 @@ interface Usage {
 
 // Module state: a reload re-runs register and session.start, so starting over is fine.
 const snapshot: ModSnapshot = { sessionId: '', model: '', cwd: '', rateLimits: [] }
+// The band's auto-compact window, read once per session and model (see band-window.ts).
+const bandWindow = new BandWindowCache()
 let isPaneOpen = false
 // Session-scoped like the band: a new session opens on the dashboard.
 let paneView: PaneView = 'dashboard'
@@ -131,6 +134,20 @@ async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | 
   }
 }
 
+// The band measures context against the auto-compact window like the statusLine does, but reads the
+// breakdown only until that window is cached; until then (or when the read fails) the snapshot's figures
+// stand. Only the window is cached - the breakdown's rows would go stale between reads.
+async function bandBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
+  const rawMaxTokens = await bandWindow.windowFor(
+    { sessionId: snapshot.sessionId, model: snapshot.model },
+    (snapshot.context?.tokens ?? 0) > 0,
+    async () => (await readBreakdown($))?.rawMaxTokens,
+  )
+  return rawMaxTokens === undefined
+    ? undefined
+    : { rawMaxTokens, totalTokens: snapshot.context?.tokens ?? 0, categories: [] }
+}
+
 async function refreshPane($: EngineInterface) {
   if (!isPaneOpen) return
   const contextBreakdown = paneView === 'dashboard' ? await readBreakdown($) : undefined
@@ -141,7 +158,8 @@ async function refreshPane($: EngineInterface) {
 }
 
 async function runBand($: EngineInterface) {
-  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId })
+  const contextBreakdown = await bandBreakdown($)
+  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId }, { ...snapshot, contextBreakdown })
   await update($, bandLines, keepOrWarn(lines))
 }
 
@@ -287,6 +305,7 @@ async function switchSession($: EngineInterface, sessionId: string) {
   const wasBandOn = isBandOn || bandCarriesOver
   bandCarriesOver = false
   if (isBandOn) await stopBand($)
+  bandWindow.reset()
   snapshot.sessionId = sessionId
   // Unknown again until the new session's first turn.step; the renderer falls back to settings.
   snapshot.effort = undefined
