@@ -28,6 +28,7 @@ import { resolveRenderMode, resolveModLayout, isPaneOverview, MOD_UNAVAILABLE_WI
 import { renderPaneView } from './views/index.js';
 import { renderOverview } from './views/overview.js';
 import { markBand, clearBand, isBandActive } from './utils/band-marker.js';
+import { recordCostAndGetDaily } from './utils/budget.js';
 
 // The plugin's own config, not one of Claude Code's files, so it deliberately
 // stays on homedir() rather than following CLAUDE_CONFIG_DIR: setup writes it to
@@ -163,6 +164,13 @@ async function main(): Promise<void> {
   } else if (!renderMode.fromMod && stdin.session_id && (await isBandActive(stdin.session_id))) {
     // The mod band is drawing this session's dashboard above the prompt.
     console.log('');
+    // Yet only this render can tell a cost that started over from a late one.
+    await recordCostAndGetDaily(
+      stdin.session_id,
+      stdin.cost?.total_cost_usd ?? 0,
+      stdin.transcript_path,
+      stdin.cost?.total_duration_ms,
+    );
     return;
   }
 
