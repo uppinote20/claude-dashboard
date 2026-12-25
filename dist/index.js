@@ -5070,7 +5070,7 @@ async function getInheritedCost(cost, transcriptPath) {
 
 // scripts/utils/budget.ts
 var BUDGET_FILE = fileCachePath("budget.json");
-var SAME_START_MS = 1e4;
+var SAME_START_MS = 3e3;
 var budgetCache = null;
 var pendingRecordDaily = null;
 function getToday() {

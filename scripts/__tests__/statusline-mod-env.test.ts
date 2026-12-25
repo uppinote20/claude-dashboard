@@ -88,8 +88,8 @@ describe('renderer under mod env', () => {
     expect(line(cost(50, 3_600_000))).toContain('$50.00');
     expect(band(cost(50, 3_600_000))).toContain('$50.00');
     expect(line(cost(0, 1_000))).toBe('');
-    expect(line(cost(0.5, 5_000))).toBe('');
-    expect(band(cost(0.5, 5_000))).toContain('$50.50');
+    expect(line(cost(0.5, 1_500))).toBe('');
+    expect(band(cost(0.5, 1_500))).toContain('$50.50');
   });
 
   it('pane session view replaces the widget dashboard', () => {

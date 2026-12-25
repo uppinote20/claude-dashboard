@@ -254,6 +254,14 @@ describe('daily cost', () => {
       expect(await at('10:06:00', '09:30:00', 40.5)).toBe(50.5);
     });
 
+    it('tells a restart even when the killed process ran for a few seconds only', async () => {
+      expect(await at('10:00:00', '09:00:00', 40)).toBe(40);
+      expect(await at('10:05:00', '09:04:00', 40)).toBe(40);
+      expect(await at('10:05:03', '09:04:00', 40.5)).toBe(40.5);
+      expect(await at('10:05:05', '09:04:05', 40)).toBe(40.5);
+      expect(await at('10:05:08', '09:04:05', 40.5)).toBe(41);
+    });
+
     it('counts in full a request that costs more than the session had before the kill', async () => {
       expect(await at('10:00:00', '09:59:00', 0.25)).toBe(0.25);
       expect(await at('10:01:00', '10:01:00', 0)).toBe(0.25);

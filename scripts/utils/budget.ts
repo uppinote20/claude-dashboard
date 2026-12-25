@@ -27,10 +27,10 @@ import { resolveRenderMode } from './render-mode.js';
 const BUDGET_FILE = fileCachePath('budget.json');
 
 /**
- * Starts closer than this are one count's. Its renders were seen to differ by 0.4s, more when a
- * process is slow to start; a restart is off by at least as long as the killed process ran.
+ * Starts closer than this are one count's. Its renders were seen to differ by 0.4s; a restart is off
+ * by at least as long as the killed process ran, 5s for one that made a single request.
  */
-const SAME_START_MS = 10_000;
+const SAME_START_MS = 3_000;
 
 interface BudgetState {
   /** Local date (YYYY-MM-DD) of the current tracking day */
