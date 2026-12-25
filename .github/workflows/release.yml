@@ -9,6 +9,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Shared with the publish job in release-drafter.yml, which rewrites the draft's whole body.
+    concurrency:
+      group: release-drafter-publish
+      queue: max
     permissions:
       contents: write
 
@@ -20,17 +24,22 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           # 1) A draft whose tag matches this tag wins, so the wrong draft is never published when
-          #    several exist. (gh also finds a draft by its planned tag name.)
-          if gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null | grep -q true; then
-            gh release edit "$TAG" --draft=false --title "$TAG"
-            echo "Published existing draft tagged $TAG"
-            exit 0
-          fi
+          #    several exist. (gh also finds a draft by its planned tag name.) Drafts carry no build
+          #    metadata, so v1.6.0+14 also matches the draft v1.6.0.
+          draft_tag=""
+          for t in "$TAG" "${TAG%%+*}"; do
+            if gh release view "$t" --json isDraft -q .isDraft 2>/dev/null | grep -q true; then
+              draft_tag=$t
+              break
+            fi
+          done
 
           # 2) Otherwise promote the newest draft to this tag.
-          draft_tag=$(gh release list --json tagName,isDraft,createdAt \
-            -q 'sort_by(.createdAt) | reverse | .[] | select(.isDraft) | .tagName' \
-            | head -1)
+          if [ -z "$draft_tag" ]; then
+            draft_tag=$(gh release list --json tagName,isDraft,createdAt \
+              -q 'sort_by(.createdAt) | reverse | .[] | select(.isDraft) | .tagName' \
+              | head -1)
+          fi
           if [ -n "$draft_tag" ]; then
             gh release edit "$draft_tag" --tag "$TAG" --title "$TAG" --draft=false
             echo "Promoted draft '$draft_tag' to published $TAG"
