@@ -2704,12 +2704,8 @@ async function isResumable(state, fileSize) {
 function parseTranscript(transcriptPath) {
   const pending = pendingTranscripts.get(transcriptPath);
   if (pending) return pending;
-  const parse = parseTranscriptFile(transcriptPath);
+  const parse = parseTranscriptFile(transcriptPath).finally(() => pendingTranscripts.delete(transcriptPath));
   pendingTranscripts.set(transcriptPath, parse);
-  const clearPending = () => {
-    if (pendingTranscripts.get(transcriptPath) === parse) pendingTranscripts.delete(transcriptPath);
-  };
-  void parse.then(clearPending, clearPending);
   return parse;
 }
 async function parseTranscriptFile(transcriptPath) {
