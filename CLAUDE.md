@@ -223,7 +223,7 @@ interface Widget<T extends WidgetData> {
 | `tokenSpeed` | transcript | Session-average output speed (tok/s): main-thread output tokens ÷ summed request wall-clock spans. Not stdin — `total_output_tokens` is per-response since 2.1.132 and `total_api_duration_ms` includes subagent calls |
 | `tokenSpeedLast` | transcript | Output speed of the most recent response only, labelled `last` |
 | `sessionName` | transcript | Session name from /rename command |
-| `todayCost` | stdin + file + transcript | Total spending across all sessions today. A forked or resumed session starts at a cost spent earlier; only what it spends from then on is added (`utils/inherited-cost.ts`) |
+| `todayCost` | stdin + file + transcript | Total spending across all sessions today. A forked or resumed session starts at a cost spent earlier; only what it spends from then on is added (`utils/inherited-cost.ts`). A cost that falls back after a kill and `--resume` is told from a late render by when its count started (`utils/budget.ts`) |
 | `lastPrompt` | transcript | Last user prompt with timestamp |
 | `vimMode` | stdin | Vim mode (NORMAL/INSERT/VISUAL/VISUAL LINE), hidden when vim disabled |
 | `apiDuration` | stdin | API time as % of session time |

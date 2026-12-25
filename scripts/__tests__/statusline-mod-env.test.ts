@@ -77,6 +77,21 @@ describe('renderer under mod env', () => {
     expect(run().trim()).toBe('');
   });
 
+  it('counts a cost that starts over while the band is active, which only statusLine can tell', () => {
+    writeConfig({ displayMode: 'custom', lines: [['todayCost']], modBand: '@' });
+    const cost = (total_cost_usd: number, total_duration_ms: number) =>
+      JSON.stringify({ ...JSON.parse(STDIN), cost: { total_cost_usd, total_duration_ms } });
+    const line = (input: string) => run({ ANTHROPIC_API_KEY: 'test' }, input).trim();
+    const band = (input: string) =>
+      run({ ANTHROPIC_API_KEY: 'test', CLAUDE_DASHBOARD_MOD: '1', CLAUDE_DASHBOARD_BAND_SESSION: SID }, input);
+
+    expect(line(cost(50, 3_600_000))).toContain('$50.00');
+    expect(band(cost(50, 3_600_000))).toContain('$50.00');
+    expect(line(cost(0, 1_000))).toBe('');
+    expect(line(cost(0.5, 1_500))).toBe('');
+    expect(band(cost(0.5, 1_500))).toContain('$50.50');
+  });
+
   it('pane session view replaces the widget dashboard', () => {
     // STDIN carries no transcript_path, so the view reports it instead of widgets.
     const out = run({ CLAUDE_DASHBOARD_MOD: '1', CLAUDE_DASHBOARD_SURFACE: 'pane', CLAUDE_DASHBOARD_PANE_VIEW: 'turns' });

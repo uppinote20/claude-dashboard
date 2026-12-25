@@ -22,9 +22,7 @@ export const budgetWidget: Widget<BudgetData> = {
     const { dailyBudget } = ctx.config;
     if (!dailyBudget || dailyBudget <= 0) return null;
 
-    const sessionCost = ctx.stdin.cost?.total_cost_usd ?? 0;
-    const sessionId = ctx.stdin.session_id || 'default';
-    const dailyTotal = await recordCostAndGetDaily(sessionId, sessionCost, ctx.stdin.transcript_path);
+    const dailyTotal = await recordCostAndGetDaily(ctx.stdin);
 
     return {
       dailyTotal,
