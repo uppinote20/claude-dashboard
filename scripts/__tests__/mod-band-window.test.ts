@@ -17,17 +17,17 @@ describe('BandWindowCache', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('does not read or cache before the first measured context', async () => {
+  it('uses but does not keep a window read before the first response', async () => {
     const cache = new BandWindowCache();
-    const read = vi.fn(async () => 1_000_000);
+    const read = vi.fn(async () => 400_000);
 
-    // Before the first response the window may still be the model's full one.
-    await expect(cache.windowFor(key, false, read)).resolves.toBeUndefined();
-    expect(read).not.toHaveBeenCalled();
+    // A resumed session reports the model's full window until its first response.
+    read.mockResolvedValueOnce(1_000_000);
+    await expect(cache.windowFor(key, false, read)).resolves.toBe(1_000_000);
 
-    read.mockResolvedValueOnce(400_000);
     await expect(cache.windowFor(key, true, read)).resolves.toBe(400_000);
-    expect(read).toHaveBeenCalledTimes(1);
+    await expect(cache.windowFor(key, true, read)).resolves.toBe(400_000);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('re-reads when the model changes', async () => {

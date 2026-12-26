@@ -441,17 +441,17 @@ var BandWindowCache = class {
   #entry = null;
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
-   * Before the first measured context (`hasMeasuredContext` false) the window may still be the model's
-   * full one, so nothing is read or cached then and the caller falls back to the snapshot. A failed or
-   * empty read is not cached either: the caller falls back now and the next tick may retry.
+   * Until a response arrives in this process (`isSettled` false) Claude Code may still report the
+   * model's full window, also for a resumed session that already has tokens: such a reading is used
+   * but not kept. A failed or empty read is not kept either: the caller falls back to the snapshot
+   * now and the next render retries.
    */
-  async windowFor(key, hasMeasuredContext, readWindow) {
+  async windowFor(key, isSettled, readWindow) {
     const entry = this.#entry;
     if (entry && entry.sessionId === key.sessionId && entry.model === key.model) return entry.window;
-    if (!hasMeasuredContext) return void 0;
     const window = await readWindow();
     if (window === void 0 || window <= 0) return void 0;
-    this.#entry = { sessionId: key.sessionId, model: key.model, window };
+    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window };
     return window;
   }
   reset() {
@@ -516,6 +516,7 @@ function strings() {
 }
 var snapshot = { sessionId: "", model: "", cwd: "", rateLimits: [] };
 var bandWindow = new BandWindowCache();
+var isWindowSettled = false;
 var isPaneOpen = false;
 var paneView = "dashboard";
 var isBandOn = false;
@@ -579,7 +580,7 @@ async function readBreakdown($) {
 async function bandBreakdown($) {
   const rawMaxTokens = await bandWindow.windowFor(
     { sessionId: snapshot.sessionId, model: snapshot.model },
-    (snapshot.context?.tokens ?? 0) > 0,
+    isWindowSettled,
     async () => (await readBreakdown($))?.rawMaxTokens
   );
   return rawMaxTokens === void 0 ? void 0 : { rawMaxTokens, totalTokens: snapshot.context?.tokens ?? 0, categories: [] };
@@ -714,6 +715,7 @@ async function switchSession($, sessionId) {
   bandCarriesOver = false;
   if (isBandOn) await stopBand($);
   bandWindow.reset();
+  isWindowSettled = false;
   snapshot.sessionId = sessionId;
   snapshot.effort = void 0;
   snapshot.costUsd = void 0;
@@ -789,7 +791,9 @@ function register(on) {
         void requestRefresh($);
       }
     }
-    return yield* next(e);
+    const result = yield* next(e);
+    if (!e.agentId) isWindowSettled = true;
+    return result;
   });
   on("session.measure", async ($, e, next) => {
     applyUsage(e);

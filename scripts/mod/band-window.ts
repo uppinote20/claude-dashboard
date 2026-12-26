@@ -16,21 +16,21 @@ export class BandWindowCache {
 
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
-   * Before the first measured context (`hasMeasuredContext` false) the window may still be the model's
-   * full one, so nothing is read or cached then and the caller falls back to the snapshot. A failed or
-   * empty read is not cached either: the caller falls back now and the next tick may retry.
+   * Until a response arrives in this process (`isSettled` false) Claude Code may still report the
+   * model's full window, also for a resumed session that already has tokens: such a reading is used
+   * but not kept. A failed or empty read is not kept either: the caller falls back to the snapshot
+   * now and the next render retries.
    */
   async windowFor(
     key: BandWindowKey,
-    hasMeasuredContext: boolean,
+    isSettled: boolean,
     readWindow: () => Promise<number | undefined>,
   ): Promise<number | undefined> {
     const entry = this.#entry
     if (entry && entry.sessionId === key.sessionId && entry.model === key.model) return entry.window
-    if (!hasMeasuredContext) return undefined
     const window = await readWindow()
     if (window === undefined || window <= 0) return undefined
-    this.#entry = { sessionId: key.sessionId, model: key.model, window }
+    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window }
     return window
   }
 
