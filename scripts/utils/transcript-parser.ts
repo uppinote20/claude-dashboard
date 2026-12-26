@@ -73,6 +73,13 @@ const SUBAGENT_TRANSCRIPT_RE = /[\\/]subagents[\\/]agent-[^\\/]+\.jsonl$/;
 const HEAD_BYTES = 1024;
 
 /**
+ * Bytes parsed between two saves of the parse state. Claude Code kills a render that is still
+ * running when the next refresh is due, so a long first parse must leave its progress behind:
+ * the next render resumes from it instead of starting over and being killed again.
+ */
+const PARSE_CHUNK_BYTES = 16 * 1024 * 1024;
+
+/**
  * Create a fresh ParsedTranscript with all incremental tracking fields initialized.
  */
 function createParsedTranscript(): ParsedTranscript {
@@ -722,16 +729,16 @@ async function readBytes(filePath: string, offset: number, end: number): Promise
 }
 
 /**
- * Read complete lines from `offset` to `fileSize`. A half-written trailing line is
+ * Read complete lines from `offset` to `limit`. A half-written trailing line is
  * left for the next read instead of being consumed and lost; a trailing line that
  * already parses as JSON is complete and is consumed (a cut-off object never parses).
  */
 async function readCompleteLines(
   filePath: string,
   offset: number,
-  fileSize: number
+  limit: number
 ): Promise<{ content: string; nextOffset: number }> {
-  const buffer = await readBytes(filePath, offset, fileSize);
+  const buffer = await readBytes(filePath, offset, limit);
   const end = buffer.lastIndexOf(0x0a) + 1;
   const tail = buffer.subarray(end).toString('utf-8');
   if (tail.trim() && isCompleteJson(tail)) {
@@ -787,15 +794,22 @@ async function parseTranscriptFile(transcriptPath: string): Promise<ParsedTransc
     if (state && !(await isResumable(state, fileSize))) state = null;
     if (!state) state = { path: transcriptPath, size: 0, head: hashToken(''), data: createParsedTranscript() };
 
-    if (state.size < fileSize) {
-      const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, fileSize);
-      if (nextOffset > state.size) {
-        processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
-        // The fingerprint only widens until HEAD_BYTES; past that it is fixed.
-        if (state.size < HEAD_BYTES) state.head = await readHead(transcriptPath, nextOffset);
-        state.size = nextOffset;
-        await persistState(state);
+    let chunk = PARSE_CHUNK_BYTES;
+    while (state.size < fileSize) {
+      const limit = Math.min(state.size + chunk, fileSize);
+      const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, limit);
+      if (nextOffset === state.size) {
+        // No complete line: half-written at the end of the file, else longer than the chunk.
+        if (limit === fileSize) break;
+        chunk *= 2;
+        continue;
       }
+      processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
+      // The fingerprint only widens until HEAD_BYTES; past that it is fixed.
+      if (state.size < HEAD_BYTES) state.head = await readHead(transcriptPath, nextOffset);
+      state.size = nextOffset;
+      await persistState(state);
+      chunk = PARSE_CHUNK_BYTES;
     }
 
     cachedTranscript = state;

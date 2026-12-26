@@ -2264,6 +2264,7 @@ var cachedTranscript = null;
 var pendingTranscripts = /* @__PURE__ */ new Map();
 var SUBAGENT_TRANSCRIPT_RE = /[\\/]subagents[\\/]agent-[^\\/]+\.jsonl$/;
 var HEAD_BYTES = 1024;
+var PARSE_CHUNK_BYTES = 16 * 1024 * 1024;
 function createParsedTranscript() {
   return {
     toolUses: /* @__PURE__ */ new Map(),
@@ -2676,8 +2677,8 @@ async function readBytes(filePath, offset, end) {
     await fd.close();
   }
 }
-async function readCompleteLines(filePath, offset, fileSize) {
-  const buffer = await readBytes(filePath, offset, fileSize);
+async function readCompleteLines(filePath, offset, limit) {
+  const buffer = await readBytes(filePath, offset, limit);
   const end = buffer.lastIndexOf(10) + 1;
   const tail = buffer.subarray(end).toString("utf-8");
   if (tail.trim() && isCompleteJson(tail)) {
@@ -2714,14 +2715,20 @@ async function parseTranscriptFile(transcriptPath) {
     let state = cachedTranscript?.path === transcriptPath ? cachedTranscript : await loadPersistedState(transcriptPath);
     if (state && !await isResumable(state, fileSize)) state = null;
     if (!state) state = { path: transcriptPath, size: 0, head: hashToken(""), data: createParsedTranscript() };
-    if (state.size < fileSize) {
-      const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, fileSize);
-      if (nextOffset > state.size) {
-        processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
-        if (state.size < HEAD_BYTES) state.head = await readHead2(transcriptPath, nextOffset);
-        state.size = nextOffset;
-        await persistState(state);
+    let chunk = PARSE_CHUNK_BYTES;
+    while (state.size < fileSize) {
+      const limit = Math.min(state.size + chunk, fileSize);
+      const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, limit);
+      if (nextOffset === state.size) {
+        if (limit === fileSize) break;
+        chunk *= 2;
+        continue;
       }
+      processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
+      if (state.size < HEAD_BYTES) state.head = await readHead2(transcriptPath, nextOffset);
+      state.size = nextOffset;
+      await persistState(state);
+      chunk = PARSE_CHUNK_BYTES;
     }
     cachedTranscript = state;
     return state.data;
