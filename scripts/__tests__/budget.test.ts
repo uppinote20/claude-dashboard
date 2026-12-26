@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 /** The daily cost file */
 let file: string;
 /** Transcripts on disk by path */
-let transcripts: Record<string, string>;
+let transcripts: Record<string, Buffer>;
 /** Any other file by path: the saved parse state, and what is written aside but not in place yet */
 let others: Record<string, string>;
 /** Transcript bytes a render can still read before the next refresh kills it */
@@ -22,9 +22,9 @@ const fsError = (code: string, path: string) => Object.assign(new Error(`${code}
 
 function onDisk(path: string): Buffer {
   if (path.endsWith('budget.json')) return Buffer.from(file);
-  const content = transcripts[path] ?? others[path];
-  if (content === undefined) throw fsError('ENOENT', path);
-  return Buffer.from(content);
+  if (path in transcripts) return transcripts[path];
+  if (path in others) return Buffer.from(others[path]);
+  throw fsError('ENOENT', path);
 }
 
 /** A killed process never gets to see what it asked for */
@@ -165,7 +165,7 @@ describe('daily cost', () => {
     const closed = (sessionId: string, totalCostUSD: number) =>
       JSON.stringify({ type: 'cost-state', sessionId, totalCostUSD });
     const save = (sessionId: string, ...entries: string[]) => {
-      transcripts[`/t/${sessionId}.jsonl`] = entries.map((e) => `${e}\n`).join('');
+      transcripts[`/t/${sessionId}.jsonl`] = Buffer.from(entries.map((e) => `${e}\n`).join(''));
     };
 
     beforeEach(() => {
@@ -220,6 +220,11 @@ describe('daily cost', () => {
         request('old', '2026-12-10T10:00:00Z'), closed('old', 40),
         request('old', '2026-12-12T10:00:00Z'), closed('old', 96),
         request('old', '2026-12-24T10:00:00Z'));
+      expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
+    });
+
+    it('ignores a close that recorded no cost', async () => {
+      save('old', request('old', '2026-12-10T10:00:00Z'), closed('old', 96), '{"type":"cost-state"}', request('old', '2026-12-24T10:00:00Z'));
       expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
     });
 
