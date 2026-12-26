@@ -5,18 +5,26 @@ on:
     types: [opened, synchronize, ready_for_review, reopened]
 
 jobs:
-  changes:
+  claude-review:
     # Dependabot PRs are skipped: their runs cannot read Actions secrets (no Claude token) and the action
     # refuses bot actors, so the review would only fail. Version-bump PRs gain little from a review anyway.
     if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
-    runs-on: ubuntu-latest
+    # A newer push to the same PR cancels the review still running for the older one. Job-level, so a
+    # push whose review is skipped (draft) never cancels a running review.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      review: ${{ steps.filter.outputs.review }}
+      pull-requests: write
+      issues: read
+      actions: read
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      # A step, not a job of its own: a hosted job is billed a whole minute, however short it is.
+      - name: Look for anything but media in the PR
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
           predicate-quantifier: every
@@ -32,23 +40,8 @@ jobs:
               - '!**/*.mov'
               - '!**/*.pdf'
 
-  claude-review:
-    needs: changes
-    if: needs.changes.outputs.review == 'true'
-    # A newer push to the same PR cancels the review still running for the older one. Job-level, so a
-    # push whose review is skipped (draft, media-only) never cancels a running review.
-    concurrency:
-      group: claude-review-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: read
-      actions: read
-    steps:
       - name: Checkout repository
+        if: steps.filter.outputs.review == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
@@ -57,6 +50,7 @@ jobs:
           # private repos, so .git/ is kept out of Claude's reach with a Read deny rule below instead.
 
       - name: Run Claude Code Review
+        if: steps.filter.outputs.review == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

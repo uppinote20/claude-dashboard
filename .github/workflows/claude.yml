@@ -29,7 +29,7 @@ jobs:
     concurrency:
       group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 30
     # Read-only for code: Claude runs on this job's token (github_token below), so it can comment and read
     # CI but cannot push. The id-token permission is left out so the action cannot mint the Claude app token, whose
