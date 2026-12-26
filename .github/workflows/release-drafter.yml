@@ -1,12 +1,12 @@
 name: Release Notes Drafter
 
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [main]
 
 # The logic is shared: https://github.com/uppinote20/release-notes. Fix it there, not here.
-# draft.yml itself skips PRs that were closed without a merge and PRs from forks.
+# On push, because a run for a pull request from a fork gets no secrets. draft.yml finds the PR of the merge commit, and
+# a push without one, such as a version bump, ends with a notice.
 jobs:
   notes:
     permissions:
