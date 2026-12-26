@@ -1113,8 +1113,15 @@ export type WidgetData =
  * Transcript entry from JSONL file
  */
 export interface TranscriptEntry {
-  type: 'assistant' | 'user' | 'tool_result' | 'system' | 'attachment' | 'queue-operation';
+  type: 'assistant' | 'user' | 'tool_result' | 'system' | 'attachment' | 'queue-operation' | 'cost-state';
   timestamp?: string;
+  /** On every entry `/branch` copied; a fork leaves no such mark on the ones it copies */
+  forkedFrom?: unknown;
+  /**
+   * Of a `cost-state`, written when a session closes and restored when its transcript is opened
+   * again. Some forks copy the origin's along with its id, so the id does not matter.
+   */
+  totalCostUSD?: number;
   /** True for subagent records written into the main transcript (older Claude Code) */
   isSidechain?: boolean;
   /** Injected by Claude Code (skill bodies, caveats, image refs), not typed by the user */
@@ -1237,6 +1244,15 @@ export interface ParsedTranscript {
   lastStopReason?: string;
   /** Model of the newest assistant record */
   lastModel?: string;
+
+  // --- Cost the session started with (utils/inherited-cost.ts) ---
+
+  /** Whether any request is the session's own, not one `/branch` copied */
+  hasOwnRequest: boolean;
+  /** Cost at the last close, which opening the transcript again restores; 0 if never closed */
+  closedCostUSD: number;
+  /** Epoch ms of the earliest own request since that close */
+  firstRequestSinceCloseAt: number | null;
 }
 
 /** One user turn: a prompt and everything the assistant did until the next one. */

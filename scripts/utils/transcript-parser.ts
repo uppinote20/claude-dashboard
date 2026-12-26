@@ -6,6 +6,7 @@
  * @tested scripts/__tests__/transcript-views.test.ts
  * @tested scripts/__tests__/agent-status.test.ts
  * @tested scripts/__tests__/widgets.test.ts
+ * @tested scripts/__tests__/budget.test.ts
  * Uses incremental parsing: remembers last byte offset and only parses new content.
  * The status line is a fresh process per render, so the parse state is also persisted
  * to the file cache; otherwise every render would re-parse the whole transcript.
@@ -105,6 +106,9 @@ function createParsedTranscript(): ParsedTranscript {
     touchedFiles: new Map(),
     toolErrors: [],
     backgroundTasks: new Map(),
+    hasOwnRequest: false,
+    closedCostUSD: 0,
+    firstRequestSinceCloseAt: null,
   };
 }
 
@@ -298,6 +302,22 @@ function parseJsonlContent(content: string): TranscriptEntry[] {
 }
 
 /**
+ * Track what tells the cost a session started with from its own (see getInheritedCost).
+ * Subagent requests count too: the session paid for them.
+ */
+function trackCost(existing: ParsedTranscript, entry: TranscriptEntry, at: number): void {
+  if (entry.type === 'cost-state' && typeof entry.totalCostUSD === 'number') {
+    existing.closedCostUSD = entry.totalCostUSD;
+    existing.firstRequestSinceCloseAt = null;
+  } else if (entry.type === 'assistant' && !entry.forkedFrom) {
+    existing.hasOwnRequest = true;
+    if (Number.isFinite(at)) {
+      existing.firstRequestSinceCloseAt = Math.min(existing.firstRequestSinceCloseAt ?? at, at);
+    }
+  }
+}
+
+/**
  * Process entries and merge into existing parsed transcript data.
  * Incrementally updates running tools, agents, tasks, and last TodoWrite.
  */
@@ -311,6 +331,7 @@ function processEntries(
     const isMain = sidechain || !entry.isSidechain;
     const at = entry.timestamp ? Date.parse(entry.timestamp) : NaN;
     if (isMain) trackThread(existing, entry, at);
+    trackCost(existing, entry, at);
 
     // Track session start time from first entry
     if (!existing.sessionStartTime && entry.timestamp) {

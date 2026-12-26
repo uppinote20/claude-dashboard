@@ -7,29 +7,19 @@
  * @tested scripts/__tests__/budget.test.ts
  */
 
-import { readFile } from 'fs/promises';
+import { stat } from 'fs/promises';
 import { debugLog } from './debug.js';
 import { resolveRenderMode } from './render-mode.js';
 import { isErrnoException } from './session.js';
-
-interface Entry {
-  type?: string;
-  timestamp?: string;
-  /** On every entry `/branch` copied; a fork leaves no such mark on the ones it copies */
-  forkedFrom?: unknown;
-  /**
-   * Of a `cost-state`, written when a session closes and restored when its transcript is opened
-   * again. Some forks copy the origin's along with its id, so the id does not matter.
-   */
-  totalCostUSD?: number;
-}
+import { parseTranscript } from './transcript-parser.js';
 
 /**
- * The part of `cost` a session seen for the first time did not spend today, or null while its
- * transcript shows no request of its own: the cost may be another session's or the transcript
- * lag behind, so ask again on the next render.
+ * The part of `cost` a session seen for the first time did not spend today, or null when that
+ * cannot be told yet, so ask again on the next render: the transcript could not be read, or shows
+ * no request of the session's own, as the cost may be another session's or the transcript lag behind.
  *
- * Reads the whole transcript, so call it only for a session that is not tracked yet.
+ * The first parse of a long transcript may take several renders, each going on where the last one
+ * was killed.
  */
 export async function getInheritedCost(
   cost: number,
@@ -40,37 +30,26 @@ export async function getInheritedCost(
     return resolveRenderMode(process.env).fromMod ? cost : 0;
   }
 
-  let transcript: string;
-  try {
-    transcript = await readFile(transcriptPath, 'utf-8');
-  } catch (error) {
+  const transcript = await parseTranscript(transcriptPath);
+  if (!transcript) {
     // A fork has no transcript before its first request, and a session of its own no cost
-    if (isErrnoException(error, 'ENOENT')) return cost;
-    debugLog('budget', 'Failed to read the transcript', error);
-    return 0;
+    if (await isMissing(transcriptPath)) return cost;
+    debugLog('budget', `Failed to read the transcript ${transcriptPath}`);
+    return null;
   }
+  if (!transcript.hasOwnRequest) return null;
 
+  // Spending on both sides of midnight cannot be told apart, so none of it counts
   const midnight = new Date().setHours(0, 0, 0, 0);
-  let inherited = 0;
-  let hasRequest = false;
+  const since = transcript.firstRequestSinceCloseAt;
+  return since !== null && since < midnight ? cost : transcript.closedCostUSD;
+}
 
-  for (const line of transcript.split('\n')) {
-    // Most of a transcript is other entries: parse only what may matter
-    if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
-
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      continue; // Still being written
-    }
-    if (entry.type === 'cost-state' && typeof entry.totalCostUSD === 'number') {
-      inherited = entry.totalCostUSD;
-    } else if (entry.type === 'assistant' && !entry.forkedFrom) {
-      hasRequest = true;
-      // Spending on both sides of midnight cannot be told apart, so none of it counts
-      if (Date.parse(entry.timestamp ?? '') < midnight) inherited = cost;
-    }
+async function isMissing(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return false;
+  } catch (error) {
+    return isErrnoException(error, 'ENOENT');
   }
-  return hasRequest ? inherited : null;
 }
