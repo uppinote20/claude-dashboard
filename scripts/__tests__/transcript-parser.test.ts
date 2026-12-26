@@ -1524,7 +1524,6 @@ describe('transcript-parser', () => {
       );
 
       let saves = 0;
-      vi.resetModules();
       vi.doMock('../utils/file-cache.js', async (importOriginal) => {
         const actual = await importOriginal<typeof import('../utils/file-cache.js')>();
         const saveFileCache: typeof actual.saveFileCache = async (...args) => {
@@ -1534,8 +1533,7 @@ describe('transcript-parser', () => {
         return { ...actual, saveFileCache };
       });
       try {
-        const { parseTranscript } = await import('../utils/transcript-parser.js');
-        expect(await parseTranscript(TEST_FILE)).toBeNull();
+        expect(await freshParse()).toBeNull();
       } finally {
         vi.doUnmock('../utils/file-cache.js');
       }

@@ -2715,20 +2715,15 @@ async function parseTranscriptFile(transcriptPath) {
     let state = cachedTranscript?.path === transcriptPath ? cachedTranscript : await loadPersistedState(transcriptPath);
     if (state && !await isResumable(state, fileSize)) state = null;
     if (!state) state = { path: transcriptPath, size: 0, head: hashToken(""), data: createParsedTranscript() };
-    let chunk = PARSE_CHUNK_BYTES;
-    while (state.size < fileSize) {
-      const limit = Math.min(state.size + chunk, fileSize);
+    let limit = state.size;
+    while (limit < fileSize) {
+      limit = Math.min(limit + Math.max(PARSE_CHUNK_BYTES, limit - state.size), fileSize);
       const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, limit);
-      if (nextOffset === state.size) {
-        if (limit === fileSize) break;
-        chunk *= 2;
-        continue;
-      }
+      if (nextOffset === state.size) continue;
       processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
       if (state.size < HEAD_BYTES) state.head = await readHead2(transcriptPath, nextOffset);
       state.size = nextOffset;
       await persistState(state);
-      chunk = PARSE_CHUNK_BYTES;
     }
     cachedTranscript = state;
     return state.data;

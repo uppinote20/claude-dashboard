@@ -794,22 +794,17 @@ async function parseTranscriptFile(transcriptPath: string): Promise<ParsedTransc
     if (state && !(await isResumable(state, fileSize))) state = null;
     if (!state) state = { path: transcriptPath, size: 0, head: hashToken(''), data: createParsedTranscript() };
 
-    let chunk = PARSE_CHUNK_BYTES;
-    while (state.size < fileSize) {
-      const limit = Math.min(state.size + chunk, fileSize);
+    let limit = state.size;
+    while (limit < fileSize) {
+      // A line longer than a chunk doubles what is read, so that its start is read again only a few times.
+      limit = Math.min(limit + Math.max(PARSE_CHUNK_BYTES, limit - state.size), fileSize);
       const { content, nextOffset } = await readCompleteLines(transcriptPath, state.size, limit);
-      if (nextOffset === state.size) {
-        // No complete line: half-written at the end of the file, else longer than the chunk.
-        if (limit === fileSize) break;
-        chunk *= 2;
-        continue;
-      }
+      if (nextOffset === state.size) continue;
       processEntries(parseJsonlContent(content), state.data, SUBAGENT_TRANSCRIPT_RE.test(transcriptPath));
       // The fingerprint only widens until HEAD_BYTES; past that it is fixed.
       if (state.size < HEAD_BYTES) state.head = await readHead(transcriptPath, nextOffset);
       state.size = nextOffset;
       await persistState(state);
-      chunk = PARSE_CHUNK_BYTES;
     }
 
     cachedTranscript = state;
