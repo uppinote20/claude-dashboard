@@ -437,21 +437,23 @@ function buildStdin(s, now = Date.now()) {
 }
 
 // scripts/mod/band-window.ts
+var WINDOW_TTL_MS = 5e4;
 var BandWindowCache = class {
   #entry = null;
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
    * Until a response arrives in this process (`isSettled` false) Claude Code may still report the
    * model's full window, also for a resumed session that already has tokens: such a reading is used
-   * but not kept. A failed or empty read is not kept either: the caller falls back to the snapshot
-   * now and the next render retries.
+   * but not kept. A failed or empty read leaves the last window standing, or none (the caller falls
+   * back to the snapshot), and the next render retries.
    */
   async windowFor(key, isSettled, readWindow) {
     const entry = this.#entry;
-    if (entry && entry.sessionId === key.sessionId && entry.model === key.model) return entry.window;
+    const known = entry?.sessionId === key.sessionId && entry.model === key.model ? entry : void 0;
+    if (known && Date.now() - known.readAt < WINDOW_TTL_MS) return known.window;
     const window = await readWindow();
-    if (window === void 0 || window <= 0) return void 0;
-    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window };
+    if (window === void 0 || window <= 0) return known?.window;
+    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() };
     return window;
   }
   reset() {

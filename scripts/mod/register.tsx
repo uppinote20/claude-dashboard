@@ -56,7 +56,7 @@ interface Usage {
 
 // Module state: a reload re-runs register and session.start, so starting over is fine.
 const snapshot: ModSnapshot = { sessionId: '', model: '', cwd: '', rateLimits: [] }
-// The band's auto-compact window, read once per session and model (see band-window.ts).
+// The band's auto-compact window, cached per session and model (see band-window.ts).
 const bandWindow = new BandWindowCache()
 // Whether the main loop has answered since this session started or was resumed here. Neither tokens nor
 // session.measure can tell: a resumed session has both before its first response, while the window
@@ -128,8 +128,8 @@ async function canDrawBand($: EngineInterface): Promise<boolean> {
 }
 
 // What fills the context. 'summary' estimates locally ('full' would send token-count requests), but
-// takes 0.1s and more on a long session: only the dashboard tab reads it each time, the band until its
-// window is cached. Undefined on older builds.
+// takes 0.1s and more on a long session: only the dashboard tab reads it each time, the band when its
+// cached window is missing or expired. Undefined on older builds.
 async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
   try {
     return (await $.session.usage({ breakdown: 'summary' })).context.breakdown
@@ -140,7 +140,7 @@ async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | 
 }
 
 // The band measures context against the auto-compact window like the statusLine does, but reads the
-// breakdown only until that window is cached; when the read fails the snapshot's figures stand.
+// breakdown only when no fresh window is cached; with none at all the snapshot's figures stand.
 // Only the window is cached - the breakdown's rows would go stale between reads.
 async function bandBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
   const rawMaxTokens = await bandWindow.windowFor(

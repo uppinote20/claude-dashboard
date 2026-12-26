@@ -1,12 +1,16 @@
 /**
  * @covers scripts/mod/band-window.ts
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { BandWindowCache } from '../mod/band-window.js';
 
 const key = { sessionId: 'sid-1', model: 'claude-opus-5-5' };
 
 describe('BandWindowCache', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('reads the window once after the first response and serves repeats from the cache', async () => {
     const cache = new BandWindowCache();
     const read = vi.fn(async () => 400_000);
@@ -28,6 +32,30 @@ describe('BandWindowCache', () => {
     await expect(cache.windowFor(key, true, read)).resolves.toBe(400_000);
     await expect(cache.windowFor(key, true, read)).resolves.toBe(400_000);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('picks up a window changed mid-session once the cached one expires', async () => {
+    vi.useFakeTimers();
+    const cache = new BandWindowCache();
+    const read = vi.fn(async () => 400_000);
+    await cache.windowFor(key, true, read);
+
+    read.mockResolvedValue(200_000);
+    vi.advanceTimersByTime(49_999);
+    await expect(cache.windowFor(key, true, read)).resolves.toBe(400_000);
+    vi.advanceTimersByTime(1);
+    await expect(cache.windowFor(key, true, read)).resolves.toBe(200_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an expired window when the re-read fails, and retries on the next call', async () => {
+    vi.useFakeTimers();
+    const cache = new BandWindowCache();
+    await cache.windowFor(key, true, async () => 400_000);
+    vi.advanceTimersByTime(50_000);
+
+    await expect(cache.windowFor(key, true, async () => undefined)).resolves.toBe(400_000);
+    await expect(cache.windowFor(key, true, async () => 200_000)).resolves.toBe(200_000);
   });
 
   it('re-reads when the model changes', async () => {
