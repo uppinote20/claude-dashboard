@@ -1507,6 +1507,46 @@ describe('transcript-parser', () => {
       expect(extractAgentStatus(transcript!).active[0]).toMatchObject({ name: 'scout', description: 'scan', model: 'haiku' });
     });
 
+    // A refresh kills a render that is still parsing. The second save fails here to stand in for
+    // that kill; as above, the tampered total shows that the next process resumed. The long line
+    // is also larger than one chunk.
+    it('resumes a long parse that was cut short', async () => {
+      const long = JSON.stringify({ type: 'system', content: 'x'.repeat(17 * 1024 * 1024) });
+      await writeFile(
+        TEST_FILE,
+        [
+          user('2024-01-01T00:00:00.000Z'),
+          entry('msg_a', 100, '2024-01-01T00:00:02.000Z'),
+          long,
+          user('2024-01-01T00:00:10.000Z'),
+          entry('msg_b', 300, '2024-01-01T00:00:13.000Z'),
+        ].join('\n') + '\n'
+      );
+
+      let saves = 0;
+      vi.doMock('../utils/file-cache.js', async (importOriginal) => {
+        const actual = await importOriginal<typeof import('../utils/file-cache.js')>();
+        const saveFileCache: typeof actual.saveFileCache = async (...args) => {
+          if (++saves > 1) throw new Error('killed');
+          return actual.saveFileCache(...args);
+        };
+        return { ...actual, saveFileCache };
+      });
+      try {
+        expect(await freshParse()).toBeNull();
+      } finally {
+        vi.doUnmock('../utils/file-cache.js');
+      }
+
+      const statePath = await stateFilePath();
+      const persisted = JSON.parse(await readFile(statePath, 'utf-8'));
+      expect(persisted.data.state.data.sessionOutputTokens).toBe(100);
+      persisted.data.state.data.sessionOutputTokens = 10000;
+      await writeFile(statePath, JSON.stringify(persisted));
+
+      expect((await freshParse())!.sessionOutputTokens).toBe(10300);
+    });
+
     it('leaves a half-written trailing line for the next read', async () => {
       const full = entry('msg_a', 700, '2024-01-01T00:00:03.000Z');
       await writeFile(TEST_FILE, user('2024-01-01T00:00:00.000Z') + '\n' + full.slice(0, 40));
