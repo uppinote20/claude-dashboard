@@ -2,48 +2,95 @@
  * @handbook 8.1-test-structure
  * @covers scripts/utils/budget.ts
  * @covers scripts/utils/inherited-cost.ts
+ * @covers scripts/utils/transcript-parser.ts
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+/** The daily cost file */
 let file: string;
-/** Written aside, not in place yet */
-let written: string;
 /** Transcripts on disk by path */
-let transcripts: Record<string, string>;
+let transcripts: Record<string, Buffer>;
+/** Any other file by path: the saved parse state, and what is written aside but not in place yet */
+let others: Record<string, string>;
+/** Transcript bytes a render can still read before the next refresh kills it */
+let bytesLeft: number;
+let kill: () => void;
+/** Reading a transcript fails, though it is there */
+let unreadable: boolean;
+
+const fsError = (code: string, path: string) => Object.assign(new Error(`${code}: ${path}`), { code });
+
+function onDisk(path: string): Buffer {
+  if (path.endsWith('budget.json')) return Buffer.from(file);
+  if (path in transcripts) return transcripts[path];
+  if (path in others) return Buffer.from(others[path]);
+  throw fsError('ENOENT', path);
+}
+
+/** A killed process never gets to see what it asked for */
+async function spendBytes(path: string, count: number): Promise<void> {
+  if (!path.endsWith('.jsonl')) return;
+  if (unreadable) throw fsError('EACCES', path);
+  bytesLeft -= count;
+  if (bytesLeft >= 0) return;
+  kill();
+  await new Promise(() => {});
+}
+
 vi.mock('fs/promises', () => ({
   mkdir: async () => undefined,
+  readdir: async () => [],
+  stat: async (path: string) => ({ size: onDisk(path).length }),
   readFile: async (path: string) => {
-    if (!path.endsWith('.jsonl')) return file;
-    if (path in transcripts) return transcripts[path];
-    throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
+    const content = onDisk(path);
+    await spendBytes(path, content.length);
+    return content.toString();
   },
-  writeFile: async (_path: string, data: string) => { written = data; },
-  rename: async () => { file = written; },
+  open: async (path: string) => {
+    const content = onDisk(path);
+    return {
+      read: async (buffer: Buffer, offset: number, length: number, position: number) => {
+        await spendBytes(path, length);
+        return { bytesRead: content.copy(buffer, offset, position, position + length) };
+      },
+      close: async () => undefined,
+    };
+  },
+  writeFile: async (path: string, data: string) => { others[path] = data; },
+  rename: async (from: string, to: string) => {
+    if (to.endsWith('budget.json')) file = others[from];
+    else others[to] = others[from];
+    delete others[from];
+  },
 }));
 
-/** One status line render at the given instant, in a fresh process. */
+/** One status line render at the given instant, in a fresh process; null if it was killed. */
 async function render(
   instant: string,
   sessionId: string,
   cost: number,
   transcriptPath?: string,
   durationMs?: number,
-): Promise<number> {
+): Promise<number | null> {
   vi.setSystemTime(new Date(instant));
   vi.stubGlobal('performance', { timeOrigin: Date.parse(instant) });
   vi.resetModules();
   const { recordCostAndGetDaily } = await import('../utils/budget.js');
-  return recordCostAndGetDaily({
+  const killed = new Promise<null>((resolve) => { kill = () => resolve(null); });
+  return Promise.race([killed, recordCostAndGetDaily({
     session_id: sessionId,
     cost: { total_cost_usd: cost, total_duration_ms: durationMs },
     transcript_path: transcriptPath,
-  });
+  })]);
 }
 
 describe('daily cost', () => {
   beforeEach(() => {
     file = '';
     transcripts = {};
+    others = {};
+    bytesLeft = Infinity;
+    unreadable = false;
     vi.useFakeTimers();
   });
 
@@ -118,7 +165,7 @@ describe('daily cost', () => {
     const closed = (sessionId: string, totalCostUSD: number) =>
       JSON.stringify({ type: 'cost-state', sessionId, totalCostUSD });
     const save = (sessionId: string, ...entries: string[]) => {
-      transcripts[`/t/${sessionId}.jsonl`] = entries.map((e) => `${e}\n`).join('');
+      transcripts[`/t/${sessionId}.jsonl`] = Buffer.from(entries.map((e) => `${e}\n`).join(''));
     };
 
     beforeEach(() => {
@@ -176,10 +223,23 @@ describe('daily cost', () => {
       expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
     });
 
+    it('ignores a close that recorded no cost', async () => {
+      save('old', request('old', '2026-12-10T10:00:00Z'), closed('old', 96), '{"type":"cost-state"}', request('old', '2026-12-24T10:00:00Z'));
+      expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
+    });
+
     it('leaves out what a session still running since an earlier day has spent', async () => {
       save('long', request('long', '2026-12-23T10:00:00Z'), request('long', '2026-12-24T08:00:00Z'));
       expect(await render('2026-12-24T10:00:00Z', 'long', 12, '/t/long.jsonl')).toBe(0);
       expect(await render('2026-12-24T10:01:00Z', 'long', 12.5, '/t/long.jsonl')).toBe(0.5);
+    });
+
+    it.each([
+      ['by a subagent', request('long', '2026-12-23T10:00:00Z', { isSidechain: true })],
+      ['before one without a timestamp', `${request('long', '2026-12-23T10:00:00Z')}\n{"type":"assistant"}`],
+    ])('knows a request of an earlier day made %s', async (_, earlier) => {
+      save('long', earlier, request('long', '2026-12-24T08:00:00Z'));
+      expect(await render('2026-12-24T10:00:00Z', 'long', 12, '/t/long.jsonl')).toBe(0);
     });
 
     it('goes by the local day, not the UTC one', async () => {
@@ -213,6 +273,49 @@ describe('daily cost', () => {
       const quoted = JSON.stringify({ type: 'user', sessionId: 'new', message: { content: closed('new', 50) } });
       save('new', quoted, '{"type":"cost-state","sessionId":"new",', request('new', '2026-12-24T10:01:00Z'));
       expect(await render('2026-12-24T10:01:05Z', 'new', 0.5, '/t/new.jsonl')).toBe(0.5);
+    });
+
+    it('asks again later when the transcript cannot be read, instead of counting the whole cost', async () => {
+      save('old', request('old', '2026-12-10T10:00:00Z'), closed('old', 96), request('old', '2026-12-24T10:00:00Z'));
+      unreadable = true;
+      expect(await render('2026-12-24T10:01:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0);
+      unreadable = false;
+      expect(await render('2026-12-24T10:02:00Z', 'old', 96.5, '/t/old.jsonl')).toBe(0.5);
+    });
+
+    describe('with a transcript too long to read before the next refresh', () => {
+      const MB = 1024 * 1024;
+      const filler = Array.from({ length: 24 }, () => JSON.stringify({ type: 'system', content: 'x'.repeat(MB) }));
+      const today = '2026-12-24T10:00:00Z';
+
+      beforeEach(() => {
+        bytesLeft = 20 * MB;
+      });
+
+      it.each([
+        ['a resumed session', 96.5, 0.5, [request('s', '2026-12-10T10:00:00Z'), closed('s', 96)], [request('s', today)]],
+        ['a session closed further on', 96.5, 0.5, [request('s', '2026-12-10T10:00:00Z')], [closed('s', 96), request('s', today)]],
+        ['a fork', 96.5, 0, [request('s', '2026-12-10T10:00:00Z')], [request('s', today)]],
+        ['a branch', 0.5, 0.5, [copied('s', '2026-12-10T10:00:00Z')], [request('s', today)]],
+        ['a session with its only request early on', 0.5, 0.5, [request('s', today)], []],
+      ])('goes on where the last render was killed, for %s', async (_, cost, spentToday, before, after) => {
+        save('s', ...before, ...filler, ...after);
+
+        expect(await render('2026-12-24T10:01:00Z', 's', cost, '/t/s.jsonl')).toBeNull();
+        expect(file).toBe('');
+
+        bytesLeft = 20 * MB;
+        expect(await render('2026-12-24T10:01:01Z', 's', cost, '/t/s.jsonl')).toBe(spentToday);
+        expect(await render('2026-12-24T10:02:00Z', 's', cost + 1, '/t/s.jsonl')).toBe(spentToday + 1);
+      });
+
+      it('goes by the day it is when the scan is done', async () => {
+        save('s', request('s', '2026-12-23T23:50:00Z'), ...filler);
+        expect(await render('2026-12-23T23:59:59Z', 's', 12, '/t/s.jsonl')).toBeNull();
+
+        bytesLeft = 20 * MB;
+        expect(await render('2026-12-24T00:00:01Z', 's', 12, '/t/s.jsonl')).toBe(0);
+      });
     });
   });
 

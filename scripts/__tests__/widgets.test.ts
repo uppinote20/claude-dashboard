@@ -152,6 +152,9 @@ function createTranscript(overrides: Partial<ParsedTranscript> = {}): ParsedTran
     touchedFiles: new Map(),
     toolErrors: [],
     backgroundTasks: new Map(),
+    hasOwnRequest: false,
+    closedCostUSD: 0,
+    firstRequestSinceCloseAt: null,
     ...overrides,
   };
 }

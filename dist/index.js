@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // scripts/statusline.ts
-import { readFile as readFile15, stat as stat14 } from "fs/promises";
+import { readFile as readFile14, stat as stat15 } from "fs/promises";
 import { join as join9 } from "path";
 import { homedir as homedir4 } from "os";
 
@@ -2287,7 +2287,10 @@ function createParsedTranscript() {
     turnCount: 0,
     touchedFiles: /* @__PURE__ */ new Map(),
     toolErrors: [],
-    backgroundTasks: /* @__PURE__ */ new Map()
+    backgroundTasks: /* @__PURE__ */ new Map(),
+    hasOwnRequest: false,
+    closedCostUSD: 0,
+    firstRequestSinceCloseAt: null
   };
 }
 var MAX_TURNS = 50;
@@ -2396,11 +2399,23 @@ function parseJsonlContent(content) {
   }
   return entries;
 }
+function trackCost(existing, entry, at) {
+  if (entry.type === "cost-state" && typeof entry.totalCostUSD === "number") {
+    existing.closedCostUSD = entry.totalCostUSD;
+    existing.firstRequestSinceCloseAt = null;
+  } else if (entry.type === "assistant" && !entry.forkedFrom) {
+    existing.hasOwnRequest = true;
+    if (Number.isFinite(at)) {
+      existing.firstRequestSinceCloseAt = Math.min(existing.firstRequestSinceCloseAt ?? at, at);
+    }
+  }
+}
 function processEntries(entries, existing, sidechain = false) {
   for (const entry of entries) {
     const isMain = sidechain || !entry.isSidechain;
     const at = entry.timestamp ? Date.parse(entry.timestamp) : NaN;
     if (isMain) trackThread(existing, entry, at);
+    trackCost(existing, entry, at);
     if (!existing.sessionStartTime && entry.timestamp) {
       existing.sessionStartTime = new Date(entry.timestamp).getTime();
     }
@@ -2727,7 +2742,8 @@ async function parseTranscriptFile(transcriptPath) {
     }
     cachedTranscript = state;
     return state.data;
-  } catch {
+  } catch (error) {
+    debugLog("transcript", `Failed to parse ${transcriptPath}`, error);
     return null;
   }
 }
@@ -4988,10 +5004,10 @@ var forecastWidget = {
 };
 
 // scripts/utils/budget.ts
-import { readFile as readFile13 } from "fs/promises";
+import { readFile as readFile12 } from "fs/promises";
 
 // scripts/utils/inherited-cost.ts
-import { readFile as readFile12 } from "fs/promises";
+import { stat as stat11 } from "fs/promises";
 
 // scripts/mod/toggle.ts
 var PANE_VIEWS = ["dashboard", "turns", "agents", "files", "todos", "errors", "bg"];
@@ -5049,33 +5065,22 @@ async function getInheritedCost(cost, transcriptPath) {
   if (!transcriptPath) {
     return resolveRenderMode(process.env).fromMod ? cost : 0;
   }
-  let transcript;
-  try {
-    transcript = await readFile12(transcriptPath, "utf-8");
-  } catch (error) {
-    if (isErrnoException(error, "ENOENT")) return cost;
-    debugLog("budget", "Failed to read the transcript", error);
-    return 0;
+  const transcript = await parseTranscript(transcriptPath);
+  if (!transcript) {
+    return await isMissing(transcriptPath) ? cost : null;
   }
+  if (!transcript.hasOwnRequest) return null;
   const midnight = (/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0);
-  let inherited = 0;
-  let hasRequest = false;
-  for (const line of transcript.split("\n")) {
-    if (!line.includes('"type":"assistant"') && !line.includes('"type":"cost-state"')) continue;
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (entry.type === "cost-state" && typeof entry.totalCostUSD === "number") {
-      inherited = entry.totalCostUSD;
-    } else if (entry.type === "assistant" && !entry.forkedFrom) {
-      hasRequest = true;
-      if (Date.parse(entry.timestamp ?? "") < midnight) inherited = cost;
-    }
+  const since = transcript.firstRequestSinceCloseAt;
+  return since !== null && since < midnight ? cost : transcript.closedCostUSD;
+}
+async function isMissing(path6) {
+  try {
+    await stat11(path6);
+    return false;
+  } catch (error) {
+    return isErrnoException(error, "ENOENT");
   }
-  return hasRequest ? inherited : null;
 }
 
 // scripts/utils/budget.ts
@@ -5095,7 +5100,7 @@ async function loadBudgetState() {
   }
   const fresh = { date: today, dailyTotal: 0, sessions: {} };
   try {
-    const content = await readFile13(BUDGET_FILE, "utf-8");
+    const content = await readFile12(BUDGET_FILE, "utf-8");
     const state = JSON.parse(content);
     if (!Number.isFinite(state.dailyTotal) || !state.sessions || typeof state.sessions !== "object") {
       return fresh;
@@ -5347,7 +5352,7 @@ var todayCostWidget = {
 };
 
 // scripts/utils/history-parser.ts
-import { open as open3, stat as stat11 } from "fs/promises";
+import { open as open3, stat as stat12 } from "fs/promises";
 import { join as join8 } from "path";
 var CHUNK = 16 * 1024;
 function resolvePastedText(display, pastedContents) {
@@ -5361,7 +5366,7 @@ var historyCache = null;
 async function getLastUserPrompt(sessionId) {
   try {
     const historyPath = join8(getClaudeConfigDir(), "history.jsonl");
-    const fileStat = await stat11(historyPath);
+    const fileStat = await stat12(historyPath);
     if (historyCache && historyCache.path === historyPath && historyCache.fileSize === fileStat.size) {
       const cached = historyCache.results.get(sessionId);
       if (cached !== void 0) return cached;
@@ -5610,7 +5615,7 @@ var agentModeWidget = {
 };
 
 // scripts/widgets/account.ts
-import { readFile as readFile14, stat as stat12 } from "fs/promises";
+import { readFile as readFile13, stat as stat13 } from "fs/promises";
 var MAX_LABEL_LENGTH = 20;
 var ACCOUNT_CACHE_TTL_SECONDS = 3600;
 var emailCache = null;
@@ -5619,7 +5624,7 @@ async function readAccountEmail() {
   const path6 = getClaudeJsonPath();
   let mtimeMs;
   try {
-    mtimeMs = (await stat12(path6)).mtimeMs;
+    mtimeMs = (await stat13(path6)).mtimeMs;
   } catch {
     return null;
   }
@@ -5632,7 +5637,7 @@ async function readAccountEmail() {
   }
   let email = null;
   try {
-    const value = JSON.parse(await readFile14(path6, "utf-8"))?.oauthAccount?.emailAddress;
+    const value = JSON.parse(await readFile13(path6, "utf-8"))?.oauthAccount?.emailAddress;
     email = typeof value === "string" && value.trim() || null;
   } catch (error) {
     debugLog("account", `failed to read ${path6}`, error);
@@ -6140,7 +6145,7 @@ function padDisplay(text, width) {
 }
 
 // scripts/utils/band-marker.ts
-import { mkdir as mkdir4, writeFile as writeFile4, unlink as unlink3, stat as stat13 } from "fs/promises";
+import { mkdir as mkdir4, writeFile as writeFile4, unlink as unlink3, stat as stat14 } from "fs/promises";
 import path5 from "path";
 var BAND_MARKER_TTL_MS = 18e4;
 var SAFE_SESSION_ID = /^[A-Za-z0-9-]{1,128}$/;
@@ -6167,7 +6172,7 @@ async function isBandActive(sessionId, now = Date.now(), dir = FILE_CACHE_DIR) {
   const file = bandMarkerPath(sessionId, dir);
   if (!file) return false;
   try {
-    const { mtimeMs } = await stat13(file);
+    const { mtimeMs } = await stat14(file);
     return now - mtimeMs < BAND_MARKER_TTL_MS;
   } catch (err) {
     if (!isErrnoException(err, "ENOENT")) debugLog("band-marker", "stat failed", err);
@@ -6192,12 +6197,12 @@ async function readStdin() {
 }
 async function loadConfig() {
   try {
-    const fileStat = await stat14(CONFIG_PATH);
+    const fileStat = await stat15(CONFIG_PATH);
     const mtime = fileStat.mtimeMs;
     if (configCache?.mtime === mtime) {
       return configCache.config;
     }
-    const content = await readFile15(CONFIG_PATH, "utf-8");
+    const content = await readFile14(CONFIG_PATH, "utf-8");
     const userConfig = JSON.parse(content);
     const config = {
       ...DEFAULT_CONFIG,
