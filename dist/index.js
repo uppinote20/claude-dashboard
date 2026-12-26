@@ -2742,7 +2742,8 @@ async function parseTranscriptFile(transcriptPath) {
     }
     cachedTranscript = state;
     return state.data;
-  } catch {
+  } catch (error) {
+    debugLog("transcript", `Failed to parse ${transcriptPath}`, error);
     return null;
   }
 }
@@ -5066,9 +5067,7 @@ async function getInheritedCost(cost, transcriptPath) {
   }
   const transcript = await parseTranscript(transcriptPath);
   if (!transcript) {
-    if (await isMissing(transcriptPath)) return cost;
-    debugLog("budget", `Failed to read the transcript ${transcriptPath}`);
-    return null;
+    return await isMissing(transcriptPath) ? cost : null;
   }
   if (!transcript.hasOwnRequest) return null;
   const midnight = (/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0);

@@ -25,6 +25,7 @@ import type {
   AgentStatusData,
   TurnRecord,
 } from '../types.js';
+import { debugLog } from './debug.js';
 import { tokenCount, truncate } from './formatters.js';
 import { fileCachePath, saveFileCache } from './file-cache.js';
 import { hashToken } from './hash.js';
@@ -830,7 +831,8 @@ async function parseTranscriptFile(transcriptPath: string): Promise<ParsedTransc
 
     cachedTranscript = state;
     return state.data;
-  } catch {
+  } catch (error) {
+    debugLog('transcript', `Failed to parse ${transcriptPath}`, error);
     return null;
   }
 }

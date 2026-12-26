@@ -8,7 +8,6 @@
  */
 
 import { stat } from 'fs/promises';
-import { debugLog } from './debug.js';
 import { resolveRenderMode } from './render-mode.js';
 import { isErrnoException } from './session.js';
 import { parseTranscript } from './transcript-parser.js';
@@ -33,9 +32,7 @@ export async function getInheritedCost(
   const transcript = await parseTranscript(transcriptPath);
   if (!transcript) {
     // A fork has no transcript before its first request, and a session of its own no cost
-    if (await isMissing(transcriptPath)) return cost;
-    debugLog('budget', `Failed to read the transcript ${transcriptPath}`);
-    return null;
+    return (await isMissing(transcriptPath)) ? cost : null;
   }
   if (!transcript.hasOwnRequest) return null;
 
