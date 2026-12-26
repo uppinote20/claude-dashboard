@@ -16,6 +16,7 @@ import ko from '../../locales/ko.json'
 import { parseOutput, type Segment } from './ansi'
 import { PANE_VIEWS, resolvePaneCommand, resolveToggle, type PaneView } from './toggle'
 import { buildStdin, type ModContextBreakdown, type ModPromptCache, type ModRateLimit, type ModSnapshot } from './stdin-builder'
+import { BandWindowCache } from './band-window'
 import { isMissingExecutable, NODE_LOOKUP_SCRIPT, parseNodePath } from './node-path'
 
 const PANE = 'claude-dashboard'
@@ -55,6 +56,12 @@ interface Usage {
 
 // Module state: a reload re-runs register and session.start, so starting over is fine.
 const snapshot: ModSnapshot = { sessionId: '', model: '', cwd: '', rateLimits: [] }
+// The band's auto-compact window, cached per session and model (see band-window.ts).
+const bandWindow = new BandWindowCache()
+// Whether the main loop has answered since this session started or was resumed here. Neither tokens nor
+// session.measure can tell: a resumed session has both before its first response, while the window
+// reported is still the model's full one.
+let isWindowSettled = false
 let isPaneOpen = false
 // Session-scoped like the band: a new session opens on the dashboard.
 let paneView: PaneView = 'dashboard'
@@ -121,7 +128,8 @@ async function canDrawBand($: EngineInterface): Promise<boolean> {
 }
 
 // What fills the context. 'summary' estimates locally ('full' would send token-count requests), but
-// takes 0.1s and more on a long session, so only the dashboard tab reads it. Undefined on older builds.
+// takes 0.1s and more on a long session: only the dashboard tab reads it each time, the band when its
+// cached window is missing or expired. Undefined on older builds.
 async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
   try {
     return (await $.session.usage({ breakdown: 'summary' })).context.breakdown
@@ -129,6 +137,20 @@ async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | 
     $.ui.log(`${strings().renderFailed}: context breakdown: ${(err as Error).message}`, { to: 'debug' })
     return undefined
   }
+}
+
+// The band measures context against the auto-compact window like the statusLine does, but reads the
+// breakdown only when no fresh window is cached; with none at all the snapshot's figures stand.
+// Only the window is cached - the breakdown's rows would go stale between reads.
+async function bandBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
+  const rawMaxTokens = await bandWindow.windowFor(
+    { sessionId: snapshot.sessionId, model: snapshot.model },
+    isWindowSettled,
+    async () => (await readBreakdown($))?.rawMaxTokens,
+  )
+  return rawMaxTokens === undefined
+    ? undefined
+    : { rawMaxTokens, totalTokens: snapshot.context?.tokens ?? 0, categories: [] }
 }
 
 async function refreshPane($: EngineInterface) {
@@ -141,7 +163,8 @@ async function refreshPane($: EngineInterface) {
 }
 
 async function runBand($: EngineInterface) {
-  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId })
+  const contextBreakdown = await bandBreakdown($)
+  const lines = await renderLines($, { CLAUDE_DASHBOARD_BAND_SESSION: snapshot.sessionId }, { ...snapshot, contextBreakdown })
   await update($, bandLines, keepOrWarn(lines))
 }
 
@@ -287,6 +310,8 @@ async function switchSession($: EngineInterface, sessionId: string) {
   const wasBandOn = isBandOn || bandCarriesOver
   bandCarriesOver = false
   if (isBandOn) await stopBand($)
+  bandWindow.reset()
+  isWindowSettled = false
   snapshot.sessionId = sessionId
   // Unknown again until the new session's first turn.step; the renderer falls back to settings.
   snapshot.effort = undefined
@@ -397,7 +422,9 @@ export function register(on: Parameters<Register>[0]) {
         void requestRefresh($)
       }
     }
-    return yield* next(e)
+    const result = yield* next(e)
+    if (!e.agentId) isWindowSettled = true
+    return result
   })
 
   on('session.measure', async ($, e, next) => {

@@ -146,4 +146,23 @@ describe('buildStdin + renderer', () => {
     expect(text).toContain('42%');
     expect(text).not.toContain('\x1b');
   });
+
+  it('shows the auto-compact window percentage when only rawMaxTokens is known', () => {
+    // The band's shape: the snapshot carries the model's full window, the cached breakdown only its
+    // rawMaxTokens. The renderer must measure against 400K (26%), not the snapshot's 1.0M (10%).
+    const root = path.resolve(__dirname, '../..');
+    const stdin = buildStdin({
+      ...base,
+      context: { tokens: 103_000, window: 1_000_000, percent: 10 },
+      contextBreakdown: { rawMaxTokens: 400_000, totalTokens: 103_000, categories: [] },
+    });
+    const out = execFileSync('node', [path.join(root, 'dist/index.js')], {
+      input: JSON.stringify(stdin), encoding: 'utf8',
+      env: { PATH: process.env.PATH!, CLAUDE_DASHBOARD_MOD: '1', CLAUDE_DASHBOARD_BAND_SESSION: 'sid' },
+    });
+    const text = out.split('\n').map(l => parseAnsi(l).map(s => s.text).join('')).join('\n');
+    expect(text).toContain('26%');
+    expect(text).toContain('400K');
+    expect(text).not.toContain('1.0M');
+  });
 });

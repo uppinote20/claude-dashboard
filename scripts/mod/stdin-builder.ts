@@ -20,7 +20,7 @@ export interface ModSnapshot {
   version?: string;
   transcriptPath?: string;
   context?: { tokens?: number; window: number; percent?: number };
-  /** `context.breakdown` of `$.session.usage({ breakdown })`, read for the pane's dashboard only */
+  /** `context.breakdown` of `$.session.usage({ breakdown })`, read for the pane's dashboard; the band passes its window only */
   contextBreakdown?: ModContextBreakdown;
   rateLimits: ModRateLimit[];
   costUsd?: number;

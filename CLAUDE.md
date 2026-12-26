@@ -31,6 +31,7 @@ claude-dashboard/
 │   ├── mod/
 │   │   ├── register.tsx     # Mod entry: /claude-dashboard-pane pane + /claude-dashboard-band band
 │   │   ├── stdin-builder.ts # Builds renderer stdin from mod API state
+│   │   ├── band-window.ts   # Auto-compact window for the band, cached per session and model
 │   │   ├── ansi.ts          # ANSI parser for mod rendering
 │   │   ├── node-path.ts     # Locate node when the host PATH lacks it (nvm/fnm/volta)
 │   │   └── toggle.ts        # on/off/toggle + pane view argument rules
