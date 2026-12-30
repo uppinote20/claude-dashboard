@@ -26,10 +26,11 @@ const EMPTY_FS_COUNTS: FsCountsData = { claudeMd: 0, agentsMd: 0, rules: 0, mcps
 /**
  * claudeJsonPath is part of the cache key because countMcps() reads the
  * CLAUDE_CONFIG_DIR-dependent .claude.json — an env switch within the TTL
- * must not serve the previous account's counts.
+ * must not serve the previous account's counts. launchDir is part of it
+ * because MCP servers are looked up there, not in currentDir.
  */
 let configCountsCache: {
-  projectDir: string;
+  currentDir: string;
   launchDir: string;
   claudeJsonPath: string;
   data: FsCountsData | null;
@@ -95,19 +96,19 @@ async function countMcps(projectDir: string): Promise<number> {
   const homeDir = process.env.HOME || '';
 
   const mcpPaths = [
-    { path: join(projectDir, '.mcp.json'), key: 'mcpServers' },
-    { path: join(projectDir, '.claude', 'mcp.json'), key: 'mcpServers' },
+    join(projectDir, '.mcp.json'),
+    join(projectDir, '.claude', 'mcp.json'),
     // Global MCP config follows CLAUDE_CONFIG_DIR; the XDG path below does not.
-    { path: getClaudeJsonPath(), key: 'mcpServers' },
-    { path: join(homeDir, '.config', 'claude-code', 'mcp.json'), key: 'mcpServers' },
+    getClaudeJsonPath(),
+    join(homeDir, '.config', 'claude-code', 'mcp.json'),
   ];
 
   const serverNames = await Promise.all(
-    mcpPaths.map(async ({ path, key }) => {
+    mcpPaths.map(async (path) => {
       try {
         const content = await readFile(path, 'utf-8');
         const config = JSON.parse(content);
-        return Object.keys({ ...config[key], ...config.projects?.[projectDir]?.[key] });
+        return Object.keys({ ...config.mcpServers, ...config.projects?.[projectDir]?.mcpServers });
       } catch {
         return [];
       }
@@ -135,7 +136,7 @@ export const configCountsWidget: Widget<ConfigCountsData> = {
 
     // Check TTL-based cache for filesystem counts
     if (
-      configCountsCache?.projectDir === currentDir &&
+      configCountsCache?.currentDir === currentDir &&
       configCountsCache.launchDir === launchDir &&
       configCountsCache.claudeJsonPath === getClaudeJsonPath() &&
       Date.now() - configCountsCache.timestamp < CONFIG_CACHE_TTL_MS
@@ -163,7 +164,7 @@ export const configCountsWidget: Widget<ConfigCountsData> = {
         : { claudeMd, agentsMd, rules, mcps, hooks };
 
     configCountsCache = {
-      projectDir: currentDir,
+      currentDir,
       launchDir,
       claudeJsonPath: getClaudeJsonPath(),
       data: fsData,
