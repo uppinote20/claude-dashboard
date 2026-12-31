@@ -26,10 +26,12 @@ const EMPTY_FS_COUNTS: FsCountsData = { claudeMd: 0, agentsMd: 0, rules: 0, mcps
 /**
  * claudeJsonPath is part of the cache key because countMcps() reads the
  * CLAUDE_CONFIG_DIR-dependent .claude.json — an env switch within the TTL
- * must not serve the previous account's counts.
+ * must not serve the previous account's counts. launchDir is part of it
+ * because MCP servers are looked up there, not in currentDir.
  */
 let configCountsCache: {
-  projectDir: string;
+  currentDir: string;
+  launchDir: string;
   claudeJsonPath: string;
   data: FsCountsData | null;
   timestamp: number;
@@ -86,31 +88,34 @@ async function countAgentsMd(projectDir: string): Promise<number> {
 
 /**
  * Count MCP server configurations from project and global configs.
+ * .claude.json also holds this project's local-scoped servers, under `projects`.
+ * A name set in several places is one server to Claude Code, so it counts once.
  * Reads files directly and catches ENOENT (no TOCTOU).
  */
 async function countMcps(projectDir: string): Promise<number> {
   const homeDir = process.env.HOME || '';
 
   const mcpPaths = [
-    { path: join(projectDir, '.claude', 'mcp.json'), key: 'mcpServers' },
+    join(projectDir, '.mcp.json'),
+    join(projectDir, '.claude', 'mcp.json'),
     // Global MCP config follows CLAUDE_CONFIG_DIR; the XDG path below does not.
-    { path: getClaudeJsonPath(), key: 'mcpServers' },
-    { path: join(homeDir, '.config', 'claude-code', 'mcp.json'), key: 'mcpServers' },
+    getClaudeJsonPath(),
+    join(homeDir, '.config', 'claude-code', 'mcp.json'),
   ];
 
-  const counts = await Promise.all(
-    mcpPaths.map(async ({ path, key }) => {
+  const serverNames = await Promise.all(
+    mcpPaths.map(async (path) => {
       try {
         const content = await readFile(path, 'utf-8');
         const config = JSON.parse(content);
-        return Object.keys(config[key] || {}).length;
+        return Object.keys({ ...config.mcpServers, ...config.projects?.[projectDir]?.mcpServers });
       } catch {
-        return 0;
+        return [];
       }
     })
   );
 
-  return counts.reduce((a, b) => a + b, 0);
+  return new Set(serverNames.flat()).size;
 }
 
 export const configCountsWidget: Widget<ConfigCountsData> = {
@@ -123,12 +128,16 @@ export const configCountsWidget: Widget<ConfigCountsData> = {
       return null;
     }
 
+    // MCP servers belong to the project Claude Code was launched in, even after a cd
+    const launchDir = ctx.stdin.workspace?.project_dir || currentDir;
+
     // addedDirs comes from stdin (always fresh), not filesystem
     const addedDirs = ctx.stdin.workspace?.added_dirs?.length ?? 0;
 
     // Check TTL-based cache for filesystem counts
     if (
-      configCountsCache?.projectDir === currentDir &&
+      configCountsCache?.currentDir === currentDir &&
+      configCountsCache.launchDir === launchDir &&
       configCountsCache.claudeJsonPath === getClaudeJsonPath() &&
       Date.now() - configCountsCache.timestamp < CONFIG_CACHE_TTL_MS
     ) {
@@ -144,7 +153,7 @@ export const configCountsWidget: Widget<ConfigCountsData> = {
       countClaudeMd(currentDir),
       countAgentsMd(currentDir),
       countFiles(join(claudeDir, 'rules')),
-      countMcps(currentDir),
+      countMcps(launchDir),
       countFiles(join(claudeDir, 'hooks')),
     ]);
 
@@ -155,7 +164,8 @@ export const configCountsWidget: Widget<ConfigCountsData> = {
         : { claudeMd, agentsMd, rules, mcps, hooks };
 
     configCountsCache = {
-      projectDir: currentDir,
+      currentDir,
+      launchDir,
       claudeJsonPath: getClaudeJsonPath(),
       data: fsData,
       timestamp: Date.now(),

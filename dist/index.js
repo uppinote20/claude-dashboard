@@ -2044,23 +2044,24 @@ async function countAgentsMd(projectDir) {
 async function countMcps(projectDir) {
   const homeDir = process.env.HOME || "";
   const mcpPaths = [
-    { path: join5(projectDir, ".claude", "mcp.json"), key: "mcpServers" },
+    join5(projectDir, ".mcp.json"),
+    join5(projectDir, ".claude", "mcp.json"),
     // Global MCP config follows CLAUDE_CONFIG_DIR; the XDG path below does not.
-    { path: getClaudeJsonPath(), key: "mcpServers" },
-    { path: join5(homeDir, ".config", "claude-code", "mcp.json"), key: "mcpServers" }
+    getClaudeJsonPath(),
+    join5(homeDir, ".config", "claude-code", "mcp.json")
   ];
-  const counts = await Promise.all(
-    mcpPaths.map(async ({ path: path6, key }) => {
+  const serverNames = await Promise.all(
+    mcpPaths.map(async (path6) => {
       try {
         const content = await readFile5(path6, "utf-8");
         const config = JSON.parse(content);
-        return Object.keys(config[key] || {}).length;
+        return Object.keys({ ...config.mcpServers, ...config.projects?.[projectDir]?.mcpServers });
       } catch {
-        return 0;
+        return [];
       }
     })
   );
-  return counts.reduce((a, b) => a + b, 0);
+  return new Set(serverNames.flat()).size;
 }
 var configCountsWidget = {
   id: "configCounts",
@@ -2070,8 +2071,9 @@ var configCountsWidget = {
     if (!currentDir) {
       return null;
     }
+    const launchDir = ctx.stdin.workspace?.project_dir || currentDir;
     const addedDirs = ctx.stdin.workspace?.added_dirs?.length ?? 0;
-    if (configCountsCache?.projectDir === currentDir && configCountsCache.claudeJsonPath === getClaudeJsonPath() && Date.now() - configCountsCache.timestamp < CONFIG_CACHE_TTL_MS) {
+    if (configCountsCache?.currentDir === currentDir && configCountsCache.launchDir === launchDir && configCountsCache.claudeJsonPath === getClaudeJsonPath() && Date.now() - configCountsCache.timestamp < CONFIG_CACHE_TTL_MS) {
       if (!configCountsCache.data && addedDirs === 0) return null;
       const fsData2 = configCountsCache.data ?? EMPTY_FS_COUNTS;
       return { ...fsData2, addedDirs };
@@ -2081,12 +2083,13 @@ var configCountsWidget = {
       countClaudeMd(currentDir),
       countAgentsMd(currentDir),
       countFiles(join5(claudeDir, "rules")),
-      countMcps(currentDir),
+      countMcps(launchDir),
       countFiles(join5(claudeDir, "hooks"))
     ]);
     const fsData = claudeMd === 0 && agentsMd === 0 && rules === 0 && mcps === 0 && hooks === 0 ? null : { claudeMd, agentsMd, rules, mcps, hooks };
     configCountsCache = {
-      projectDir: currentDir,
+      currentDir,
+      launchDir,
       claudeJsonPath: getClaudeJsonPath(),
       data: fsData,
       timestamp: Date.now()

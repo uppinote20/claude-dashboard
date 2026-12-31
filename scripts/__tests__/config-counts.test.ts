@@ -63,4 +63,31 @@ describe('configCounts (getData)', () => {
     process.env.CLAUDE_CONFIG_DIR = ALT_CONFIG_DIR;
     expect((await configCountsWidget.getData(ctx))?.mcps).toBe(1);
   });
+
+  it('should count local and project MCP servers, and a name set twice once', async () => {
+    await writeFile(DEFAULT_CLAUDE_JSON, JSON.stringify({
+      mcpServers: { a: {}, b: {} },
+      projects: {
+        [PROJECT_DIR]: { mcpServers: { local: {} } },
+        '/another/project': { mcpServers: { other: {} } },
+      },
+    }));
+    await writeFile(path.join(PROJECT_DIR, '.mcp.json'), JSON.stringify({ mcpServers: { a: {}, shared: {} } }));
+    const { configCountsWidget } = await import('../widgets/config-counts.js');
+
+    // a, b, local, shared
+    expect((await configCountsWidget.getData(ctx))?.mcps).toBe(4);
+  });
+
+  it('should look for project MCP servers in the directory Claude Code was launched in', async () => {
+    await writeFile(path.join(PROJECT_DIR, '.mcp.json'), JSON.stringify({ mcpServers: { shared: {} } }));
+    const { configCountsWidget } = await import('../widgets/config-counts.js');
+    const workspace = { current_dir: path.join(PROJECT_DIR, 'src') };
+
+    expect((await configCountsWidget.getData({ stdin: { workspace } } as unknown as WidgetContext))?.mcps).toBe(2);
+
+    // Same current_dir inside the 30s TTL: the project is part of the cache key
+    const launched = { stdin: { workspace: { ...workspace, project_dir: PROJECT_DIR } } } as unknown as WidgetContext;
+    expect((await configCountsWidget.getData(launched))?.mcps).toBe(3);
+  });
 });
