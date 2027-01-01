@@ -597,7 +597,7 @@ function hashToken(token) {
 }
 
 // scripts/version.ts
-var VERSION = "1.41.2";
+var VERSION = "1.41.3";
 
 // scripts/utils/debug.ts
 var DEBUG = process.env.DEBUG === "claude-dashboard" || process.env.DEBUG === "1" || process.env.DEBUG === "true";
