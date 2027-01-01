@@ -440,24 +440,45 @@ function buildStdin(s, now = Date.now()) {
 var WINDOW_TTL_MS = 5e4;
 var BandWindowCache = class {
   #entry = null;
+  // Whether the main loop has answered since this session started or was resumed here. Neither tokens nor
+  // session.measure can tell: a resumed session has both before its first response, while the window
+  // reported is still the model's full one.
+  #settled = false;
+  get isSettled() {
+    return this.#settled;
+  }
+  /**
+   * Updates settlement state from mod lifecycle events:
+   * - `session.measure` and subagent `turn.step` (`agentId` present) do not settle the window.
+   * - A finished main-loop `turn.step` (`agentId` absent) settles the window.
+   * - `session.switch` clears both the cached window and settlement state.
+   */
+  onEvent(event) {
+    if (event.type === "session.switch") {
+      this.reset();
+    } else if (event.type === "turn.step" && !event.agentId) {
+      this.#settled = true;
+    }
+  }
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
-   * Until a response arrives in this process (`isSettled` false) Claude Code may still report the
-   * model's full window, also for a resumed session that already has tokens: such a reading is used
-   * but not kept. A failed or empty read leaves the last window standing, or none (the caller falls
-   * back to the snapshot), and the next render retries.
+   * Until a main-loop response arrives in this session (`isSettled` false) Claude Code may still
+   * report the model's full window, also for a resumed session that already has tokens: such a
+   * reading is used but not kept. A failed or empty read leaves the last window standing, or none
+   * (the caller falls back to the snapshot), and the next render retries.
    */
-  async windowFor(key, isSettled, readWindow) {
+  async windowFor(key, readWindow) {
     const entry = this.#entry;
     const known = entry?.sessionId === key.sessionId && entry.model === key.model ? entry : void 0;
     if (known && Date.now() - known.readAt < WINDOW_TTL_MS) return known.window;
     const window = await readWindow();
     if (window === void 0 || window <= 0) return known?.window;
-    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() };
+    if (this.#settled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() };
     return window;
   }
   reset() {
     this.#entry = null;
+    this.#settled = false;
   }
 };
 
@@ -518,7 +539,6 @@ function strings() {
 }
 var snapshot = { sessionId: "", model: "", cwd: "", rateLimits: [] };
 var bandWindow = new BandWindowCache();
-var isWindowSettled = false;
 var isPaneOpen = false;
 var paneView = "dashboard";
 var isBandOn = false;
@@ -582,7 +602,6 @@ async function readBreakdown($) {
 async function bandBreakdown($) {
   const rawMaxTokens = await bandWindow.windowFor(
     { sessionId: snapshot.sessionId, model: snapshot.model },
-    isWindowSettled,
     async () => (await readBreakdown($))?.rawMaxTokens
   );
   return rawMaxTokens === void 0 ? void 0 : { rawMaxTokens, totalTokens: snapshot.context?.tokens ?? 0, categories: [] };
@@ -716,8 +735,7 @@ async function switchSession($, sessionId) {
   const wasBandOn = isBandOn || bandCarriesOver;
   bandCarriesOver = false;
   if (isBandOn) await stopBand($);
-  bandWindow.reset();
-  isWindowSettled = false;
+  bandWindow.onEvent({ type: "session.switch" });
   snapshot.sessionId = sessionId;
   snapshot.effort = void 0;
   snapshot.costUsd = void 0;
@@ -794,10 +812,11 @@ function register(on) {
       }
     }
     const result = yield* next(e);
-    if (!e.agentId) isWindowSettled = true;
+    bandWindow.onEvent({ type: "turn.step", agentId: e.agentId });
     return result;
   });
   on("session.measure", async ($, e, next) => {
+    bandWindow.onEvent({ type: "session.measure" });
     applyUsage(e);
     try {
       snapshot.model = await $.session.model();
