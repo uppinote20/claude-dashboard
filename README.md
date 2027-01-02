@@ -242,6 +242,19 @@ check-ai          # Pretty output
 check-ai --json   # JSON output for scripting
 ```
 
+### `/claude-dashboard:calibrate-pricing`
+
+For API gateways that bill at contracted rates and report each request's cost in a response header. The command fits token rates from billed probes covering input, output, and cache reads and writes. The probes include a reasoning prompt, mixed cache usage, and an image. The command checks the fit against each measured cost and prints Claude Code's `modelPricing` managed setting. Once installed, `/cost` and the cost widgets (`cost`, `todayCost`, `budget`, `forecast`) use those rates.
+
+```bash
+/claude-dashboard:calibrate-pricing --models <model,model> --cost-header <header-name>
+/claude-dashboard:calibrate-pricing --models <model> --cost-header <header-name> --large   # also probe >200K prompts
+```
+
+Set `ANTHROPIC_BASE_URL` (or pass `--base-url`) to point at your gateway. The command validates the existing managed settings or `--merge-from` file before sending requests. For each model it starts with one tiny billed request and skips that model's remaining probes if the response lacks usable cost or usage data. The output keeps the exact model names supplied in `--models`, including case and suffixes.
+
+Review the generated JSON before having an administrator deploy it as managed settings (`/etc/claude-code/managed-settings.json` on Linux). The command retains an existing `modelPricing.multiplier` and divides newly fitted rates by it so Claude Code's final rates match the gateway. When two deployments imply different prices for the same derived alias, the command updates the requested names and preserves any existing entry for the ambiguous alias. Each override row has one `cacheWrite` rate for both cache lifetimes, and Claude Code adds its own per-request web search charge, which a gateway may not bill. See the [Claude Code `modelPricing` reference](https://code.claude.com/docs/en/settings-reference#modelpricing) for the schema and supported managed settings sources.
+
 ### `/claude-dashboard:update`
 
 Repair or verify the statusLine shim. Usually unnecessary — after `/plugin update`, the
