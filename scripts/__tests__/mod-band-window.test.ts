@@ -27,56 +27,34 @@ describe('BandWindowCache', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('uses but does not keep a window read before the first response', async () => {
+  it('keeps a window only after a main-loop turn.step, not after session.measure or a subagent step', async () => {
     const cache = new BandWindowCache();
-    const read = vi.fn(async () => 400_000);
-
     // A resumed session reports the model's full window until its first response.
-    read.mockResolvedValueOnce(1_000_000);
-    await expect(cache.windowFor(key, read)).resolves.toBe(1_000_000);
-
-    cache.onEvent({ type: 'turn.step' });
-    await expect(cache.windowFor(key, read)).resolves.toBe(400_000);
-    await expect(cache.windowFor(key, read)).resolves.toBe(400_000);
-    expect(read).toHaveBeenCalledTimes(2);
-  });
-
-  it('settles only after a main-loop turn.step, not on session.measure or subagent steps, and clears on session switch', async () => {
-    const cache = new BandWindowCache();
     const read = vi.fn(async () => 1_000_000);
 
-    expect(cache.isSettled).toBe(false);
-
-    // session.measure does not settle (resumed sessions fire it before the first response).
     cache.onEvent({ type: 'session.measure' });
-    expect(cache.isSettled).toBe(false);
     await expect(cache.windowFor(key, read)).resolves.toBe(1_000_000);
-
-    // A subagent turn.step carries agentId and must not settle the main session's window.
     cache.onEvent({ type: 'turn.step', agentId: 'subagent-1' });
-    expect(cache.isSettled).toBe(false);
     await expect(cache.windowFor(key, read)).resolves.toBe(1_000_000);
-    expect(read).toHaveBeenCalledTimes(2);
+    await expect(cache.windowFor(key, read)).resolves.toBe(1_000_000);
+    expect(read).toHaveBeenCalledTimes(3);
 
-    // The main loop's first turn.step settles the window and enables caching.
     cache.onEvent({ type: 'turn.step' });
-    expect(cache.isSettled).toBe(true);
     read.mockResolvedValue(400_000);
     await expect(cache.windowFor(key, read)).resolves.toBe(400_000);
     await expect(cache.windowFor(key, read)).resolves.toBe(400_000);
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
 
-    // Switching sessions clears both settlement state and the cached window.
-    cache.onEvent({ type: 'session.switch' });
-    expect(cache.isSettled).toBe(false);
+  it('does not keep a window whose read began before the first main-loop step finished', async () => {
+    const cache = new BandWindowCache();
+    let finishRead = (_window: number): void => {};
+    const pending = cache.windowFor(key, () => new Promise<number>((resolve) => { finishRead = resolve; }));
+    cache.onEvent({ type: 'turn.step' });
+    finishRead(1_000_000);
+    await expect(pending).resolves.toBe(1_000_000);
 
-    const nextKey = { sessionId: 'sid-2', model: 'claude-opus-5-5' };
-    read.mockResolvedValueOnce(1_000_000);
-    await expect(cache.windowFor(nextKey, read)).resolves.toBe(1_000_000);
-    // Still unsettled on the new session, so the next call re-reads instead of using the 1M figure.
-    read.mockResolvedValueOnce(400_000);
-    await expect(cache.windowFor(nextKey, read)).resolves.toBe(400_000);
-    expect(read).toHaveBeenCalledTimes(5);
+    await expect(cache.windowFor(key, async () => 400_000)).resolves.toBe(400_000);
   });
 
   it('picks up a window changed mid-session once the cached one expires', async () => {
@@ -122,13 +100,13 @@ describe('BandWindowCache', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it('reset drops the cached window and settlement state', async () => {
+  it('a session switch drops the cached window and settlement state', async () => {
     const cache = settledCache();
     const read = vi.fn(async () => 400_000);
     await cache.windowFor(key, read);
 
-    cache.reset();
-    expect(cache.isSettled).toBe(false);
+    // Same key on purpose: another session's key would miss the cache anyway.
+    cache.onEvent({ type: 'session.switch' });
     await cache.windowFor(key, read);
     await cache.windowFor(key, read);
     expect(read).toHaveBeenCalledTimes(3);

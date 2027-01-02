@@ -444,41 +444,31 @@ var BandWindowCache = class {
   // session.measure can tell: a resumed session has both before its first response, while the window
   // reported is still the model's full one.
   #settled = false;
-  get isSettled() {
-    return this.#settled;
-  }
-  /**
-   * Updates settlement state from mod lifecycle events:
-   * - `session.measure` and subagent `turn.step` (`agentId` present) do not settle the window.
-   * - A finished main-loop `turn.step` (`agentId` absent) settles the window.
-   * - `session.switch` clears both the cached window and settlement state.
-   */
+  /** Only a finished main-loop `turn.step` settles the window; a subagent's step carries `agentId`. */
   onEvent(event) {
     if (event.type === "session.switch") {
-      this.reset();
+      this.#entry = null;
+      this.#settled = false;
     } else if (event.type === "turn.step" && !event.agentId) {
       this.#settled = true;
     }
   }
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
-   * Until a main-loop response arrives in this session (`isSettled` false) Claude Code may still
-   * report the model's full window, also for a resumed session that already has tokens: such a
-   * reading is used but not kept. A failed or empty read leaves the last window standing, or none
-   * (the caller falls back to the snapshot), and the next render retries.
+   * Until a main-loop response arrives in this session Claude Code may still report the model's
+   * full window, also for a resumed session that already has tokens: such a reading is used but not
+   * kept. A failed or empty read leaves the last window standing, or none (the caller falls back to
+   * the snapshot), and the next render retries.
    */
   async windowFor(key, readWindow) {
     const entry = this.#entry;
     const known = entry?.sessionId === key.sessionId && entry.model === key.model ? entry : void 0;
     if (known && Date.now() - known.readAt < WINDOW_TTL_MS) return known.window;
+    const isSettled = this.#settled;
     const window = await readWindow();
     if (window === void 0 || window <= 0) return known?.window;
-    if (this.#settled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() };
+    if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() };
     return window;
-  }
-  reset() {
-    this.#entry = null;
-    this.#settled = false;
   }
 };
 
