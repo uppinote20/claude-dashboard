@@ -12,34 +12,50 @@ export interface BandWindowKey {
   model: string
 }
 
+export type BandWindowEvent =
+  | { type: 'turn.step'; agentId?: string }
+  | { type: 'session.measure' }
+  | { type: 'session.switch' }
+
 // Under the 60s ticker (register.tsx), so an idle band re-reads on every tick, not every other one.
 const WINDOW_TTL_MS = 50_000
 
 export class BandWindowCache {
   #entry: { sessionId: string; model: string; window: number; readAt: number } | null = null
+  // Whether the main loop has answered since this session started or was resumed here. Neither tokens nor
+  // session.measure can tell: a resumed session has both before its first response, while the window
+  // reported is still the model's full one.
+  #settled = false
+
+  /** Only a finished main-loop `turn.step` settles the window; a subagent's step carries `agentId`. */
+  onEvent(event: BandWindowEvent): void {
+    if (event.type === 'session.switch') {
+      this.#entry = null
+      this.#settled = false
+    } else if (event.type === 'turn.step' && !event.agentId) {
+      this.#settled = true
+    }
+  }
 
   /**
    * The cached window for this session and model, reading it through `readWindow` when needed.
-   * Until a response arrives in this process (`isSettled` false) Claude Code may still report the
-   * model's full window, also for a resumed session that already has tokens: such a reading is used
-   * but not kept. A failed or empty read leaves the last window standing, or none (the caller falls
-   * back to the snapshot), and the next render retries.
+   * Until a main-loop response arrives in this session Claude Code may still report the model's
+   * full window, also for a resumed session that already has tokens: such a reading is used but not
+   * kept. A failed or empty read leaves the last window standing, or none (the caller falls back to
+   * the snapshot), and the next render retries.
    */
   async windowFor(
     key: BandWindowKey,
-    isSettled: boolean,
     readWindow: () => Promise<number | undefined>,
   ): Promise<number | undefined> {
     const entry = this.#entry
     const known = entry?.sessionId === key.sessionId && entry.model === key.model ? entry : undefined
     if (known && Date.now() - known.readAt < WINDOW_TTL_MS) return known.window
+    // Taken before the read: a step that finishes during it does not make the figure read settled.
+    const isSettled = this.#settled
     const window = await readWindow()
     if (window === undefined || window <= 0) return known?.window
     if (isSettled) this.#entry = { sessionId: key.sessionId, model: key.model, window, readAt: Date.now() }
     return window
-  }
-
-  reset(): void {
-    this.#entry = null
   }
 }

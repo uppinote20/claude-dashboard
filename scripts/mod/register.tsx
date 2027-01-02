@@ -58,10 +58,6 @@ interface Usage {
 const snapshot: ModSnapshot = { sessionId: '', model: '', cwd: '', rateLimits: [] }
 // The band's auto-compact window, cached per session and model (see band-window.ts).
 const bandWindow = new BandWindowCache()
-// Whether the main loop has answered since this session started or was resumed here. Neither tokens nor
-// session.measure can tell: a resumed session has both before its first response, while the window
-// reported is still the model's full one.
-let isWindowSettled = false
 let isPaneOpen = false
 // Session-scoped like the band: a new session opens on the dashboard.
 let paneView: PaneView = 'dashboard'
@@ -145,7 +141,6 @@ async function readBreakdown($: EngineInterface): Promise<ModContextBreakdown | 
 async function bandBreakdown($: EngineInterface): Promise<ModContextBreakdown | undefined> {
   const rawMaxTokens = await bandWindow.windowFor(
     { sessionId: snapshot.sessionId, model: snapshot.model },
-    isWindowSettled,
     async () => (await readBreakdown($))?.rawMaxTokens,
   )
   return rawMaxTokens === undefined
@@ -310,8 +305,7 @@ async function switchSession($: EngineInterface, sessionId: string) {
   const wasBandOn = isBandOn || bandCarriesOver
   bandCarriesOver = false
   if (isBandOn) await stopBand($)
-  bandWindow.reset()
-  isWindowSettled = false
+  bandWindow.onEvent({ type: 'session.switch' })
   snapshot.sessionId = sessionId
   // Unknown again until the new session's first turn.step; the renderer falls back to settings.
   snapshot.effort = undefined
@@ -423,11 +417,12 @@ export function register(on: Parameters<Register>[0]) {
       }
     }
     const result = yield* next(e)
-    if (!e.agentId) isWindowSettled = true
+    bandWindow.onEvent({ type: 'turn.step', agentId: e.agentId })
     return result
   })
 
   on('session.measure', async ($, e, next) => {
+    bandWindow.onEvent({ type: 'session.measure' })
     applyUsage(e)
     try {
       snapshot.model = await $.session.model()
